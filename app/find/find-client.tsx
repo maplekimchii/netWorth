@@ -21,9 +21,10 @@ export function FindClient() {
   return (
     <div className="stack">
       <section className="card">
+        <div className="card-head"><h2>Search the web with AI</h2><span className="meta">Check each source before reaching out</span></div>
         <form action={(fd) => { setUnpicked(new Set()); search(fd); }} className="card-body row" style={{ alignItems: "flex-end" }}>
-          <label className="field" style={{ flex: "1 1 180px" }}><span>Company</span><input name="company" required placeholder="e.g. Stripe" /></label>
-          <label className="field" style={{ flex: "2 1 240px" }}><span>Focus</span><input name="focus" placeholder="e.g. PM, Waterloo alumni, recruiters" /></label>
+          <label className="field" style={{ flex: "1 1 180px" }}><span>Company</span><input name="company" required placeholder="e.g. RBC Capital Markets" /></label>
+          <label className="field" style={{ flex: "2 1 240px" }}><span>Focus</span><input name="focus" placeholder="e.g. TMT analysts, Waterloo alumni, campus recruiters" /></label>
           <Submit className="btn btn-primary" pending="Searching…">Search</Submit>
         </form>
         {found?.error && <p className="note card-body" role="alert">{found.error}</p>}

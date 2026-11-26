@@ -2,11 +2,12 @@
 import { useActionState, useState } from "react";
 import { draftWithAI, saveDraft, type Draft, type DraftState } from "@/app/actions";
 import { Submit } from "@/components/client";
+import { LINKEDIN_LIMIT } from "@/lib/format";
 
 type Template = { id: number; name: string; kind: "initial" | "followup" };
 
-export function DraftEditor({ contactId, templates, preferredId }: {
-  contactId: number; templates: Template[]; preferredId?: number;
+export function DraftEditor({ contactId, templates, preferredId, channel }: {
+  contactId: number; templates: Template[]; preferredId?: number; channel: Draft["channel"];
 }) {
   const preferredKind = templates.find((t) => t.id === preferredId)?.kind ?? "initial";
   const [state, run] = useActionState<DraftState, FormData>(draftWithAI.bind(null, contactId), null);
@@ -23,7 +24,7 @@ export function DraftEditor({ contactId, templates, preferredId }: {
         </select>
         <Submit className="btn btn-primary" pending="Drafting…">Draft with AI</Submit>
         <button type="button" className="btn btn-ghost"
-          onClick={() => setBlank({ subject: "", body: "", kind: preferredKind, unfilled: [] })}>Write it myself</button>
+          onClick={() => setBlank({ subject: "", body: "", kind: preferredKind, channel, unfilled: [] })}>Write it myself</button>
         </div>
       </form>
       {state?.error && <p className="note" role="alert">{state.error}</p>}
@@ -32,8 +33,11 @@ export function DraftEditor({ contactId, templates, preferredId }: {
         <form key={blank ? "blank" : d.subject + d.body} action={saveDraft.bind(null, contactId)} className="stack" style={{ gap: 12 }}>
           {d.unfilled.length > 0 && <p className="note">Not filled in yet: {d.unfilled.join(", ")}</p>}
           <input type="hidden" name="kind" value={d.kind} />
-          <label className="field"><span>Subject</span><input name="subject" defaultValue={d.subject} /></label>
-          <label className="field"><span>Body</span><textarea name="body" rows={14} defaultValue={d.body} /></label>
+          <input type="hidden" name="channel" value={d.channel} />
+          {d.channel === "linkedin" ? <p className="muted small">LinkedIn message: no email on file. Keep it under {LINKEDIN_LIMIT} characters.</p>
+            : <label className="field"><span>Subject</span><input name="subject" defaultValue={d.subject} /></label>}
+          <label className="field"><span>{d.channel === "linkedin" ? "Message" : "Body"}</span>
+            <textarea name="body" rows={d.channel === "linkedin" ? 6 : 14} defaultValue={d.body} /></label>
           <div className="row" style={{ justifyContent: "flex-end" }}><Submit className="btn btn-primary">Save draft</Submit></div>
         </form>
       )}

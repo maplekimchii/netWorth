@@ -4,7 +4,7 @@ import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { companies, contacts, emailTemplates, jobItems, jobs, messages } from "@/db/schema";
 import * as ai from "./ai";
-import { getContact, getProfile, recordDraft } from "./data";
+import { defaultChannel, getContact, getProfile, recordDraft } from "./data";
 
 export type JobKind = "draft" | "enrich";
 
@@ -78,8 +78,9 @@ async function draftItem(job: typeof jobs.$inferSelect, contactId: number) {
   const profile = await getProfile();
   const [tpl] = job.templateId ? await db.select().from(emailTemplates).where(eq(emailTemplates.id, job.templateId)) : [];
   if (!tpl) return { status: "failed" as const, error: "Template was deleted." };
-  const { subject, body } = await ai.draft(tpl, profile, c, co ?? null, prior, job.instruction);
-  return { status: "done" as const, messageId: await recordDraft(contactId, tpl.kind, subject, body) };
+  const channel = defaultChannel(c);
+  const { subject, body } = await ai.draft(tpl, profile, c, co ?? null, prior, job.instruction, channel);
+  return { status: "done" as const, messageId: await recordDraft(contactId, tpl.kind, subject, body, channel) };
 }
 
 async function enrichItem(contactId: number) {

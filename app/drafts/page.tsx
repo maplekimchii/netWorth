@@ -53,7 +53,7 @@ export default async function Drafts({ searchParams }: PageProps<"/drafts">) {
                   <Link className="grow" href={href(`id=${m.id}`)} aria-current={m.id === sel.m.id ? "page" : undefined}>
                     <div className="title">{name}</div>
                     <div className="sub">{company ?? "No company"} · {m.kind === "followup" ? "follow-up" : "first email"}
-                      {m.sentAt && ` · ${niceDate(m.sentAt)}`}</div>
+                      {m.sentAt && ` · ${m.channel === "linkedin" ? "LinkedIn · " : ""}${niceDate(m.sentAt)}`}</div>
                   </Link>
                   {m.repliedAt && <Pill status="replied" />}
                 </li>
@@ -65,7 +65,7 @@ export default async function Drafts({ searchParams }: PageProps<"/drafts">) {
             <div className="card-body">
               <div className="muted small">
                 To: {sel.email || "no email on file"} · {sel.m.kind === "followup" ? "follow-up" : "first email"} · drafted {niceDate(sel.m.createdAt)}
-                {sel.m.sentAt && ` · sent ${niceDate(sel.m.sentAt)}`}{sel.m.repliedAt && ` · replied ${niceDate(sel.m.repliedAt)}`}
+                {sel.m.sentAt && ` · sent ${sel.m.channel === "linkedin" ? "on LinkedIn " : ""}${niceDate(sel.m.sentAt)}`}{sel.m.repliedAt && ` · replied ${niceDate(sel.m.repliedAt)}`}
               </div>
               {sent ? (
                 <>
@@ -85,7 +85,7 @@ export default async function Drafts({ searchParams }: PageProps<"/drafts">) {
                 </>
               ) : (
                 // key resets the editor when switching drafts
-                <DraftControls key={sel.m.id} m={sel.m} to={sel.email} />
+                <DraftControls key={sel.m.id} m={sel.m} to={sel.email} linkedinUrl={sel.linkedinUrl} name={sel.name} />
               )}
             </div>
           </section>

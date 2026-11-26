@@ -13,7 +13,6 @@ export default async function Today() {
   return (
     <>
       <div className="page-head"><div><h1>Today</h1><p className="sub">{dateLine}</p></div></div>
-      <div className="banner">Mark emails sent and replied yourself after sending them from Outlook.</div>
 
       <div className="stats">
         <div className={`stat ${st.due ? "attn" : ""}`}><div className="k">Follow-ups due</div><div className="v">{st.due}</div></div>

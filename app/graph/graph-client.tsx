@@ -28,10 +28,10 @@ export function LevelEditor({ levels, attributeKeys }: { levels: string[]; attri
           <span key={l} className="pill row" style={{ gap: 4, cursor: "grab" }} draggable
             onDragStart={() => { dragFrom.current = i; }} onDragOver={(e) => e.preventDefault()}
             onDrop={() => { if (dragFrom.current !== null) move(dragFrom.current, i); dragFrom.current = null; }}>
-            <button type="button" className="btn-ghost" aria-label={`Move ${levelLabel(l)} earlier`} onClick={() => move(i, i - 1)} disabled={i === 0}>‹</button>
+            <button type="button" className="btn btn-sm btn-ghost" aria-label={`Move ${levelLabel(l)} earlier`} onClick={() => move(i, i - 1)} disabled={i === 0}>‹</button>
             {levelLabel(l)}
-            <button type="button" className="btn-ghost" aria-label={`Move ${levelLabel(l)} later`} onClick={() => move(i, i + 1)} disabled={i === draft.length - 1}>›</button>
-            <button type="button" className="btn-ghost" aria-label={`Remove ${levelLabel(l)}`} onClick={() => setDraft((d) => d.filter((x) => x !== l))} disabled={draft.length === 1}>×</button>
+            <button type="button" className="btn btn-sm btn-ghost" aria-label={`Move ${levelLabel(l)} later`} onClick={() => move(i, i + 1)} disabled={i === draft.length - 1}>›</button>
+            <button type="button" className="btn btn-sm btn-ghost" aria-label={`Remove ${levelLabel(l)}`} onClick={() => setDraft((d) => d.filter((x) => x !== l))} disabled={draft.length === 1}>×</button>
           </span>
         ))}
         <span className="muted small">→ people</span>
@@ -105,7 +105,7 @@ export function GraphView({ tree }: { tree: TreeNode }) {
       <button type="button" className="btn btn-sm" aria-label="Zoom out" onClick={() => zoom(0.8)}>−</button>
       <button type="button" className="btn btn-sm btn-ghost" onClick={() => setView({ x: 40, y: 0, k: 1 })}>Reset</button>
     </div>
-    <svg role="img" aria-label="Network graph" width="100%" height={height}
+    <svg role="group" aria-label="Network graph" width="100%" height={height}
       style={{ display: "block", cursor: "grab", touchAction: "none" }}
       onPointerDown={(e) => { drag.current = { x: e.clientX - view.x, y: e.clientY - view.y }; }}
       onPointerMove={(e) => { const d = drag.current; if (d && e.buttons) setView((v) => ({ ...v, x: e.clientX - d.x, y: e.clientY - d.y })); }}
@@ -126,10 +126,10 @@ export function GraphView({ tree }: { tree: TreeNode }) {
               stroke="var(--accent)" strokeWidth={1.5} />
           );
           return (
-            <g key={isPerson ? `p${d.contactId}` : path || "root"} transform={`translate(${n.y},${n.x})`}>
+            <g key={isPerson ? `${path}#${d.contactId}` : path || "root"} transform={`translate(${n.y},${n.x})`}>
               {isPerson ? (
                 <Link href={`/contacts/${d.contactId}`}>
-                  {dot}<text x={8} dy="0.32em" fontSize={12.5} fill="var(--accent-fg)">{text}</text>
+                  {dot}<text x={8} dy="0.32em" fontSize={13} fill="var(--accent-fg)">{text}</text>
                 </Link>
               ) : (
                 <g role="button" tabIndex={0} aria-expanded={!isFolded} aria-label={`${text}, ${isFolded ? "folded" : "open"}`}

@@ -2,9 +2,9 @@
 import { and, desc, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import {
-  applications, companies, contactSource, contactStatus, appStatus, contacts, messages, profile,
+  applications, companies, contactSource, contactStatus, appStatus, contacts, messageChannel, messages, profile,
 } from "@/db/schema";
-import { addDays, today, TZ } from "./format";
+import { addDays, today, TYPES, TZ } from "./format";
 import type { Profile } from "./templating";
 
 export const STATUSES = contactStatus.enumValues;
@@ -139,13 +139,16 @@ export async function getContact(id: number) {
   return row ? { ...row.c, company: row.company } : null;
 }
 
-export async function listContacts(f: { status?: string; companyId?: number; source?: string; q?: string } = {}) {
+/** Type filter: a TYPES value, or "none" for contacts with no type yet. */
+export async function listContacts(f: { status?: string; companyId?: number; source?: string; q?: string; type?: string } = {}) {
   const where: SQL[] = [];
   const q = f.q?.trim();
   if (q) where.push(or(ilike(contacts.name, `%${q}%`), ilike(contacts.title, `%${q}%`), ilike(companies.name, `%${q}%`))!);
   if (f.status && (STATUSES as readonly string[]).includes(f.status)) where.push(eq(contacts.status, f.status as Status));
   if (f.companyId) where.push(eq(contacts.companyId, f.companyId));
   if (f.source && (SOURCES as readonly string[]).includes(f.source)) where.push(eq(contacts.source, f.source as Source));
+  if (f.type === "none") where.push(eq(contacts.type, ""));
+  else if (f.type && (TYPES as readonly string[]).includes(f.type)) where.push(eq(contacts.type, f.type));
   const rows = await db.select({ c: contacts, company: companies.name }).from(contacts)
     .leftJoin(companies, eq(companies.id, contacts.companyId)).where(and(...where))
     .orderBy(desc(contacts.createdAt), desc(contacts.id));
@@ -174,15 +177,22 @@ export async function snoozeFollowup(id: number, days: number | null, day = toda
     .where(and(eq(contacts.id, id), eq(contacts.status, "sent")));
 }
 
-export async function recordDraft(contactId: number, kind: "initial" | "followup", subject: string, body: string) {
-  const [m] = await db.insert(messages).values({ contactId, kind, subject, body }).returning({ id: messages.id });
+export const CHANNELS = messageChannel.enumValues;
+export type Channel = (typeof CHANNELS)[number];
+/** Draft for LinkedIn when there is no email to send to. */
+export const defaultChannel = (c: { email: string }): Channel => (c.email ? "email" : "linkedin");
+
+export async function recordDraft(
+  contactId: number, kind: "initial" | "followup", subject: string, body: string, channel: Channel = "email",
+) {
+  const [m] = await db.insert(messages).values({ contactId, kind, subject, body, channel }).returning({ id: messages.id });
   await db.update(contacts).set({ status: "drafted" })
     .where(and(eq(contacts.id, contactId), inArray(contacts.status, ["to_contact", "sent"])));
   return m.id;
 }
 
-export async function updateDraft(messageId: number, subject: string, body: string) {
-  await db.update(messages).set({ subject, body }).where(and(eq(messages.id, messageId), isNull(messages.sentAt)));
+export async function updateDraft(messageId: number, subject: string, body: string, channel?: Channel) {
+  await db.update(messages).set({ subject, body, channel }).where(and(eq(messages.id, messageId), isNull(messages.sentAt)));
 }
 
 /** Delete an unsent draft. A contact left 'drafted' with no drafts goes back to 'sent' (if anything was sent) or 'to_contact'. */
@@ -198,7 +208,7 @@ export async function deleteDraft(messageId: number) {
 
 /** Unsent drafts, newest first; or with `sent`, sent emails, most recently sent first. */
 export async function listDrafts(sent = false) {
-  return db.select({ m: messages, name: contacts.name, email: contacts.email, company: companies.name })
+  return db.select({ m: messages, name: contacts.name, email: contacts.email, linkedinUrl: contacts.linkedinUrl, company: companies.name })
     .from(messages).innerJoin(contacts, eq(contacts.id, messages.contactId))
     .leftJoin(companies, eq(companies.id, contacts.companyId))
     .where(sent ? isNotNull(messages.sentAt) : isNull(messages.sentAt))
@@ -217,10 +227,11 @@ export async function markUnsent(messageId: number) {
   }).where(and(eq(contacts.id, m.contactId), eq(contacts.status, "sent")));
 }
 
-export async function markSent(messageId: number, sentAt = new Date()) {
+/** Record a draft as sent by email (Outlook) or as a LinkedIn message. Follow-ups work the same for both. */
+export async function markSent(messageId: number, sentAt = new Date(), channel?: Channel) {
   const [m] = await db.select().from(messages).where(eq(messages.id, messageId));
   if (!m || m.sentAt) return;
-  await db.update(messages).set({ sentAt }).where(eq(messages.id, messageId));
+  await db.update(messages).set({ sentAt, channel: channel ?? m.channel }).where(eq(messages.id, messageId));
   await db.update(contacts).set({
     status: "sent",
     nextFollowupDate: await followupDue(today(sentAt)),

@@ -24,6 +24,7 @@ export default async function Companies() {
       <div className="page-head">
         <div><h1>Companies</h1><p className="sub">Sorted by priority. Notes and news here feed into every email.</p></div>
         <form action={addCompany} className="row">
+          <Link className="btn" href="/applications">Applications</Link>
           <input name="name" required placeholder="Company name" aria-label="Company name" style={{ width: 200 }} />
           <button className="btn btn-primary">Add company</button>
         </form>

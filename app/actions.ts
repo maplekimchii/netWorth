@@ -79,7 +79,7 @@ export async function snoozeFollowup(id: number, fd: FormData) {
   refresh();
 }
 
-export type Draft = { subject: string; body: string; kind: "initial" | "followup"; unfilled: string[] };
+export type Draft = { subject: string; body: string; kind: "initial" | "followup"; channel: data.Channel; unfilled: string[] };
 export type DraftState = { draft?: Draft; error?: string } | null;
 
 export async function draftWithAI(contactId: number, _prev: DraftState, fd: FormData): Promise<DraftState> {
@@ -90,8 +90,9 @@ export async function draftWithAI(contactId: number, _prev: DraftState, fd: Form
   const [co] = c.companyId ? await db.select().from(companies).where(eq(companies.id, c.companyId)) : [];
   const prior = await db.select().from(messages).where(eq(messages.contactId, contactId)).orderBy(messages.id);
   try {
-    const { subject, body } = await ai.draft(tpl, await data.getProfile(), c, co ?? null, prior, s(fd, "instruction"));
-    return { draft: { subject, body, kind: tpl.kind, unfilled: unfilled(`${subject}\n${body}`) } };
+    const channel = data.defaultChannel(c);
+    const { subject, body } = await ai.draft(tpl, await data.getProfile(), c, co ?? null, prior, s(fd, "instruction"), channel);
+    return { draft: { subject, body, kind: tpl.kind, channel, unfilled: unfilled(`${subject}\n${body}`) } };
   } catch (e) {
     return aiError(e);
   }
@@ -100,7 +101,7 @@ export async function draftWithAI(contactId: number, _prev: DraftState, fd: Form
 export async function saveDraft(contactId: number, fd: FormData) {
   await requireUser();
   const kind = s(fd, "kind") === "followup" ? "followup" : "initial";
-  await data.recordDraft(contactId, kind, s(fd, "subject"), String(fd.get("body") ?? ""));
+  await data.recordDraft(contactId, kind, s(fd, "subject"), String(fd.get("body") ?? ""), s(fd, "channel") === "linkedin" ? "linkedin" : "email");
   go(`/contacts/${contactId}`, "Draft saved.");
 }
 
@@ -108,6 +109,22 @@ export async function updateDraft(messageId: number, subject: string, body: stri
   await requireUser();
   await data.updateDraft(messageId, String(subject).trim(), String(body));
   refresh();
+}
+
+/** Rewrite an unsent email draft as a LinkedIn message. Returns the new body for the open editor. */
+export async function convertToLinkedin(messageId: number, subject: string, body: string): Promise<{ body?: string; error?: string }> {
+  await requireUser();
+  const [m] = await db.select().from(messages).where(eq(messages.id, messageId));
+  const c = m && !m.sentAt ? await data.getContact(m.contactId) : null;
+  if (!c) return { error: "Draft not found or already sent." };
+  try {
+    const msg = await ai.toLinkedin({ subject: String(subject), body: String(body) }, await data.getProfile(), c);
+    await data.updateDraft(messageId, "", msg, "linkedin");
+    refresh();
+    return { body: msg };
+  } catch (e) {
+    return aiError(e);
+  }
 }
 
 export async function deleteDraft(messageId: number) {
@@ -127,9 +144,9 @@ export async function deleteDrafts(fd: FormData) {
   go("/drafts", `Deleted ${plural(ids.length, "draft")}.`);
 }
 
-export async function markSent(messageId: number) {
+export async function markSent(messageId: number, channel?: unknown) { // unknown: a bound form action passes FormData here
   await requireUser();
-  await data.markSent(messageId);
+  await data.markSent(messageId, new Date(), channel === "linkedin" || channel === "email" ? channel : undefined);
   refresh();
 }
 

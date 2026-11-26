@@ -38,9 +38,9 @@ export default async function CompanyPage({ params }: PageProps<"/companies/[id]
             <div className="card-head"><h2 id="notes-h">Why this company</h2><span className="meta">Used in emails</span></div>
             <form action={updateCompany.bind(null, id)} className="card-body">
               <label className="field"><span>Notes</span>
-                <textarea name="notes" rows={4} defaultValue={co.notes} placeholder="What draws you here: product, team, mission, a recent launch…" /></label>
+                <textarea name="notes" rows={4} defaultValue={co.notes} placeholder="What draws you here: the group, deal flow, culture, a recent deal…" /></label>
               <div className="form-grid">
-                <label className="field"><span>Website domain</span><input name="domain" defaultValue={co.domain} placeholder="stripe.com" /></label>
+                <label className="field"><span>Website domain</span><input name="domain" defaultValue={co.domain} placeholder="rbccm.com" /></label>
                 <label className="field"><span>Scale</span><Choice name="scale" value={co.scale} groups={SCALES} /></label>
                 <label className="field"><span>Priority</span>
                   <select name="priority" defaultValue={co.priority}>
@@ -92,7 +92,7 @@ export default async function CompanyPage({ params }: PageProps<"/companies/[id]
             <form action={addApplication} className="card-body" style={apps.length ? { borderTop: "1px solid var(--line-soft)" } : undefined}>
               <input type="hidden" name="company" value={co.name} />
               <div className="row">
-                <input name="role" required placeholder="Role, e.g. PM Intern" aria-label="Role" style={{ flex: 1, width: "auto" }} />
+                <input name="role" required placeholder="Role, e.g. IB Summer Analyst" aria-label="Role" style={{ flex: 1, width: "auto" }} />
                 <button className="btn btn-sm">Add</button>
               </div>
             </form>

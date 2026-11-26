@@ -52,7 +52,7 @@ export default async function Graph({ searchParams }: PageProps<"/graph">) {
         <section className="card">
           {people.length
             ? <GraphView key={levels.join(",")} tree={tree} />
-            : <p className="empty">No contacts yet. <Link href="/find">Find people</Link> or <Link href="/import">import</Link> to see your network.</p>}
+            : <p className="empty">No contacts yet. <Link href="/find">Add people</Link> to see your network.</p>}
         </section>
       </div>
     </>

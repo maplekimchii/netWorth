@@ -17,9 +17,9 @@ export default async function ProfilePage() {
           <div className="card-head"><h2>About you</h2></div>
           <div className="card-body form-grid">
             <label className="field"><span>Your name</span><input name="name" defaultValue={p.name} /></label>
-            <label className="field"><span>Program</span><input name="program" defaultValue={p.program} placeholder="e.g. Computer Science" /></label>
+            <label className="field"><span>Program</span><input name="program" defaultValue={p.program} placeholder="e.g. Accounting and Financial Management" /></label>
             <label className="field full"><span>Target roles <span className="hint">comma separated; the first fills {"{target_role}"}</span></span>
-              <input name="targetRoles" defaultValue={p.targetRoles} placeholder="Product Manager, Software Engineer" /></label>
+              <input name="targetRoles" defaultValue={p.targetRoles} placeholder="IB Summer Analyst, Sales & Trading" /></label>
             <label className="field full"><span>Your story <span className="hint">2–4 sentences</span></span>
               <textarea name="story" rows={4} defaultValue={p.story} /></label>
           </div>

@@ -4,7 +4,8 @@ import { startJob } from "@/app/actions";
 import { Submit } from "@/components/client";
 import { db } from "@/db";
 import { companies, emailTemplates } from "@/db/schema";
-import { listContacts, SOURCES, STATUSES } from "@/lib/data";
+import { ContactFilters } from "@/components/filters";
+import { listContacts } from "@/lib/data";
 import { label, niceDate, plural } from "@/lib/format";
 import { listJobs } from "@/lib/jobs";
 import { requireUser } from "@/lib/session";
@@ -17,7 +18,7 @@ export default async function Batch({ searchParams }: PageProps<"/batch">) {
   const a = await searchParams;
   const arg = (k: string) => (typeof a[k] === "string" ? (a[k] as string) : "");
   const [people, cos, tpls, recent] = await Promise.all([
-    listContacts({ q: arg("q"), status: arg("status"), source: arg("source"), companyId: Number(arg("companyId")) || undefined }),
+    listContacts({ q: arg("q"), status: arg("status"), type: arg("type"), source: arg("source"), companyId: Number(arg("companyId")) || undefined }),
     db.select({ id: companies.id, name: companies.name }).from(companies).orderBy(asc(companies.name)),
     db.select().from(emailTemplates).orderBy(asc(emailTemplates.kind), asc(emailTemplates.name)),
     listJobs(),
@@ -30,29 +31,14 @@ export default async function Batch({ searchParams }: PageProps<"/batch">) {
       </div>
 
       <div className="stack">
-        <form className="toolbar" role="search">
-          <input type="search" name="q" defaultValue={arg("q")} placeholder="Search name, title, or company" aria-label="Search contacts" />
-          <select name="status" defaultValue={arg("status")} aria-label="Status">
-            <option value="">Any status</option>
-            {STATUSES.map((s) => <option key={s} value={s}>{label(s)}</option>)}
-          </select>
-          <select name="companyId" defaultValue={arg("companyId")} aria-label="Company">
-            <option value="">Any company</option>
-            {cos.map((co) => <option key={co.id} value={co.id}>{co.name}</option>)}
-          </select>
-          <select name="source" defaultValue={arg("source")} aria-label="Source">
-            <option value="">Any source</option>
-            {SOURCES.map((s) => <option key={s} value={s}>{label(s)}</option>)}
-          </select>
-          <button className="btn">Filter</button>
-        </form>
+        <ContactFilters arg={arg} companies={cos} clearHref="/batch" />
 
         <form action={startJob} className="stack">
           <section className="card">
             <div className="card-head"><h2>What to do</h2></div>
             <div className="card-body stack" style={{ gap: 12 }}>
               <div className="row">
-                <label className="row"><input type="radio" name="kind" value="draft" defaultChecked /> Draft an email for each</label>
+                <label className="row"><input type="radio" name="kind" value="draft" defaultChecked /> Draft a message for each <span className="hint">(LinkedIn when there is no email)</span></label>
                 <label className="row"><input type="radio" name="kind" value="enrich" /> Fill in missing type, scale, team, and school</label>
               </div>
               <label className="field"><span>Template <span className="hint">for drafts</span></span>
@@ -73,7 +59,7 @@ export default async function Batch({ searchParams }: PageProps<"/batch">) {
               <ul className="list">
                 {people.map((c) => (
                   <li key={c.id}>
-                    <input type="checkbox" name="contactId" value={c.id} id={`c-${c.id}`} defaultChecked />
+                    <input type="checkbox" name="contactId" value={c.id} id={`c-${c.id}`} />
                     <label className="grow" htmlFor={`c-${c.id}`}>
                       <span className="title">{c.name}</span>{c.company && <span className="muted"> · {c.company}</span>}
                       <div className="sub">{label(c.status)}{c.title && ` · ${c.title}`}</div>

@@ -25,14 +25,13 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             <NavLink href="/drafts">Drafts</NavLink>
             <NavLink href="/contacts">Contacts</NavLink>
             <NavLink href="/graph">Network graph</NavLink>
-            <NavLink href="/find">Find people</NavLink>
+            <NavLink href="/find">Add people</NavLink>
             <NavLink href="/companies">Companies</NavLink>
-            <NavLink href="/applications">Applications</NavLink>
             <NavLink href="/batch">Batch AI</NavLink>
             <div className="nav-group">Setup</div>
             <NavLink href="/templates">Email templates</NavLink>
             <NavLink href="/profile">Profile</NavLink>
-            <NavLink href="/import">Import / Export</NavLink>
+            <NavLink href="/data">Data</NavLink>
           </nav>
           <main className="main">{page}</main>
         </div>

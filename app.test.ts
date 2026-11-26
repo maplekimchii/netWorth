@@ -54,6 +54,25 @@ async function sentContact(sent = "2026-10-01T09:00:00Z") {
 }
 
 describe("data rules", () => {
+  it("defaults drafts to LinkedIn without an email, and keeps the draft's channel when marked sent", async () => {
+    expect([data.defaultChannel({ email: "" }), data.defaultChannel({ email: "a@b.co" })]).toEqual(["linkedin", "email"]);
+    const cid = (await data.addContact("Jane Doe", "paste", "Stripe"))!;
+    const mid = await data.recordDraft(cid, "initial", "", "Hi Jane", "linkedin");
+    await data.markSent(mid);
+    const { rows } = await run(sql`select channel from messages where id = ${mid}`) as unknown as { rows: { channel: string }[] };
+    expect(rows[0].channel).toBe("linkedin");
+  });
+
+  it("records a LinkedIn send and still schedules the follow-up", async () => {
+    const cid = (await data.addContact("Jane Doe", "paste", "Stripe"))!;
+    const mid = await data.recordDraft(cid, "initial", "", "Hi Jane");
+    await data.markSent(mid, new Date("2026-10-01T09:00:00Z"), "linkedin");
+    const { rows } = await run(sql`select channel from messages where id = ${mid}`) as unknown as { rows: { channel: string }[] };
+    expect(rows[0].channel).toBe("linkedin");
+    expect((await data.getContact(cid))!.status).toBe("sent");
+    expect((await data.getContact(cid))!.nextFollowupDate).toBe("2026-10-06");
+  });
+
   it("skips a duplicate: same name and company, ignoring case and spacing", async () => {
     expect(await data.addContact("Jane Doe", "paste", "Stripe")).toBeTruthy();
     expect(await data.addContact("  jane   doe ", "paste", "stripe")).toBeNull();
@@ -283,6 +302,22 @@ describe("ai", () => {
       .toEqual(["woman", "man", "nonbinary", ""]);
   });
 
+  it("rewrites the filled email as a short LinkedIn message when drafting for LinkedIn", async () => {
+    process.env.OPENAI_API_KEY = "test";
+    openaiReply = '{"message": "Hi Cher, quick question about Stripe."}';
+    const tpl = { name: "T", kind: "initial" as const, subject: "Hi", body: "Hi {first_name}, long email" };
+    expect(await ai.draft(tpl, profile, contact, null, [], "", "linkedin")).toEqual({ subject: "", body: "Hi Cher, quick question about Stripe." });
+    expect(openaiCalls).toHaveLength(1);
+    expect(String(openaiCalls[0].input)).toContain("Subject: Hi\n\nHi Cher, long email");
+    expect(String(openaiCalls[0].input)).toContain("at most 300 characters");
+  });
+
+  it("says a follow-up comes after a LinkedIn message when that is how I last wrote", () => {
+    const prior = [{ subject: "", body: "", sentAt: new Date("2026-10-01T14:00:00Z"), channel: "linkedin" }];
+    expect(ai.occasion({ name: "Nudge", kind: "followup" }, contact, prior))
+      .toBe('follow-up; I messaged Cher on LinkedIn on Oct 1 and have had no reply (template "Nudge")');
+  });
+
   it("makes no AI call for a template without slots", async () => {
     expect(await ai.draft({ name: "T", kind: "initial", subject: "Hi", body: "Hi {first_name}" }, profile, { ...contact, name: "Jane Doe" }, null, []))
       .toEqual({ subject: "Hi", body: "Hi Jane" });
@@ -488,8 +523,8 @@ describe("batch jobs", () => {
   }
 
   it("drafts one email per contact, skips people who already have a draft, and finishes", async () => {
-    const a = (await data.addContact("Ann Lee", "paste", "Figma"))!;
-    const b = (await data.addContact("Bob Roe", "paste", "Figma"))!;
+    const a = (await data.addContact("Ann Lee", "paste", "Figma", { email: "ann@figma.com" }))!;
+    const b = (await data.addContact("Bob Roe", "paste", "Figma", { email: "bob@figma.com" }))!;
     await data.recordDraft(b, "initial", "Existing", "Body");
     openaiReply = '{"hook": "Hi Ann", "why_company": "Figma."}';
     const job = await runAll(await jobs.createJob("draft", "be personable", 1, [a, b]));
@@ -503,7 +538,7 @@ describe("batch jobs", () => {
   });
 
   it("passes the instruction to template slots and keeps fixed text", async () => {
-    const a = (await data.addContact("Ann Lee", "paste", "Figma"))!;
+    const a = (await data.addContact("Ann Lee", "paste", "Figma", { email: "ann@figma.com" }))!;
     openaiReply = '{"hook": "Loved the Config talk.", "why_company": "Figma is where I want to build."}';
     await runAll(await jobs.createJob("draft", "mention Config", 1, [a]));
     const [d] = await data.listDrafts();
@@ -513,7 +548,7 @@ describe("batch jobs", () => {
   });
 
   it("records AI failures per item and can retry them", async () => {
-    const a = (await data.addContact("Ann Lee", "paste", "Figma"))!;
+    const a = (await data.addContact("Ann Lee", "paste", "Figma", { email: "ann@figma.com" }))!;
     openaiReply = "not json";
     let job = await runAll(await jobs.createJob("draft", "", 1, [a]));
     expect(job.items[0].status).toBe("failed");
@@ -577,6 +612,25 @@ describe("network graph", () => {
     const t = buildTree(people, ["attr:city", "type"]);
     expect(t.children!.map((c) => [c.name, c.count])).toEqual([["Toronto", 1], ["Unknown", 3]]); // Unknown last even when bigger
     expect(t.children![0].children![0].name).toBe("Fintech");
+  });
+
+  it("groups case-insensitively and splits how-connected into separate values", () => {
+    const t = buildTree([
+      person(1, "Ann", { howConnected: "Waterloo Alum" }),
+      person(2, "Bob", { howConnected: "waterloo alum,  Korean" }),
+      person(3, "Cy", { howConnected: "Korean; korean" }),
+    ], ["how_connected"]);
+    expect(t.count).toBe(3);
+    expect(t.children!.map((c) => [c.name, c.count])).toEqual([["Korean", 2], ["Waterloo Alum", 2]]);
+  });
+
+  it("groups titles by the rank before the first comma", () => {
+    const t = buildTree([
+      person(1, "Ann", { title: "Managing Director, Canadian Head of Tech" }),
+      person(2, "Bob", { title: "managing director" }),
+      person(3, "Cy", { title: "Analyst" }),
+    ], ["title"]);
+    expect(t.children!.map((c) => [c.name, c.count])).toEqual([["Managing Director", 2], ["Analyst", 1]]);
   });
 
   it("keeps only known levels from the URL, defaulting when none are left", () => {

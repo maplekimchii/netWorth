@@ -4,7 +4,7 @@ import {
   AIError, applySlots, dataValues, extractSlots, fillData, parseJson, type Profile,
   EDIT_MARKER,
 } from "./templating";
-import { ALL_SCALES, TYPES, TZ } from "./format";
+import { ALL_SCALES, LINKEDIN_LIMIT, TYPES, TZ } from "./format";
 
 const MODEL = process.env.OPENAI_MODEL || "gpt-6.1-terra";
 
@@ -115,7 +115,8 @@ export type DraftContact = {
   name: string; title: string; company: string | null; howConnected: string; notes: string; gender: string; location: string;
 };
 export type DraftCompany = { name: string; notes: string; news: string } | null;
-export type PriorMessage = { subject: string; body: string; sentAt: Date | null };
+export type PriorMessage = { subject: string; body: string; sentAt: Date | null; channel?: string };
+export type Channel = "email" | "linkedin";
 
 function context(p: Profile, c: DraftContact, co: DraftCompany, prior: PriorMessage[]) {
   const lines = [me(p), `My resume:\n${p.resumeText}`, "",
@@ -125,7 +126,9 @@ function context(p: Profile, c: DraftContact, co: DraftCompany, prior: PriorMess
     `Notes on them: ${c.notes || "none"}`];
   if (co) lines.push(`Why I'm interested in ${co.name}: ${co.notes || "none"}`, `Recent news:\n${co.news || "none"}`);
   for (const m of prior) {
-    lines.push(`Earlier email I ${m.sentAt ? "sent" : "drafted"} (subject: ${m.subject}):\n${m.body}`);
+    lines.push(m.channel === "linkedin"
+      ? `Earlier LinkedIn message I ${m.sentAt ? "sent" : "drafted"}:\n${m.body}`
+      : `Earlier email I ${m.sentAt ? "sent" : "drafted"} (subject: ${m.subject}):\n${m.body}`);
   }
   return lines.join("\n");
 }
@@ -162,9 +165,11 @@ Reply with only a JSON object:
 /** One line telling the AI whether this is a first email or a follow-up, and which template it fills. */
 export function occasion(template: { name: string; kind: string }, contact: { name: string }, prior: PriorMessage[]) {
   if (template.kind !== "followup") return `first email to ${contact.name} (template "${template.name}")`;
-  const last = prior.filter((m) => m.sentAt).at(-1)?.sentAt;
+  const lastMsg = prior.filter((m) => m.sentAt).at(-1);
+  const last = lastMsg?.sentAt;
   const when = last ? ` on ${last.toLocaleDateString("en-US", { timeZone: TZ, month: "short", day: "numeric" })}` : "";
-  return `follow-up; I emailed ${contact.name}${when} and have had no reply (template "${template.name}")`;
+  const did = lastMsg?.channel === "linkedin" ? `messaged ${contact.name} on LinkedIn` : `emailed ${contact.name}`;
+  return `follow-up; I ${did}${when} and have had no reply (template "${template.name}")`;
 }
 
 export type ChatTurn = { role: "me" | "ai"; text: string };
@@ -172,7 +177,7 @@ export type EditEvent = { type: "thinking" | "text"; text: string };
 
 /** Prompt for one chat turn. The reply is plain text so it can stream: a note to me, then EDIT_MARKER and the full draft. */
 export function editPrompt(
-  current: { subject: string; body: string }, history: ChatTurn[], request: string,
+  current: { subject: string; body: string; channel?: string }, history: ChatTurn[], request: string,
   profile: Profile, contact: DraftContact, company: DraftCompany, prior: PriorMessage[],
 ) {
   const chat = history.map((t) => `${t.role === "me" ? "Me" : "You"}: ${t.text}`).join("\n");
@@ -185,7 +190,7 @@ ${current.body}
 </current_draft>
 ${chat ? `\n<conversation_so_far>\n${chat}\n</conversation_so_far>\n` : ""}
 My request: ${request}
-
+${current.channel === "linkedin" ? `\nThis draft is a LinkedIn message: keep it within ${LINKEDIN_LIMIT} characters and leave the subject empty.\n` : ""}
 Revise the current draft to do what I ask. Change only what the request needs and keep everything else exactly as written. If I ask a question rather than for a change, answer it and leave the draft alone.
 
 Reply in plain text, not JSON: first one or two sentences to me on what you changed (or your answer). If you changed the draft, follow with a line containing only ${EDIT_MARKER}, then "Subject: " and the full subject, a blank line, and the full body. If you did not change it, stop after your note.`;
@@ -203,10 +208,11 @@ export async function* streamEdit(prompt: string): AsyncGenerator<EditEvent> {
   }
 }
 
-/** Fill a template for one contact. `extra` is an optional one-off instruction (used by batch jobs). */
+/** Fill a template for one contact. `extra` is an optional one-off instruction (used by batch jobs).
+ * A LinkedIn draft is the filled email, rewritten short by `toLinkedin`. */
 export async function draft(
   template: { name: string; kind: "initial" | "followup"; subject: string; body: string }, profile: Profile, contact: DraftContact,
-  company: DraftCompany, prior: PriorMessage[], extra = "",
+  company: DraftCompany, prior: PriorMessage[], extra = "", channel: Channel = "email",
 ): Promise<{ subject: string; body: string }> {
   const values = dataValues(profile, contact);
   let subject = fillData(template.subject, values), body = fillData(template.body, values);
@@ -218,5 +224,29 @@ export async function draft(
     subject = applySlots(subject, filled);
     body = applySlots(body, filled);
   }
-  return { subject, body };
+  return channel === "linkedin" ? { subject: "", body: await toLinkedin({ subject, body }, profile, contact) } : { subject, body };
+}
+
+
+const LINKEDIN_SYSTEM = "You rewrite the user's networking emails as LinkedIn messages, in the user's own voice. "
+  + "Sound like a real person, not a spam bot, and never add facts that are not in the email.";
+
+/** Rewrite an email draft as a short LinkedIn message. */
+export async function toLinkedin(email: { subject: string; body: string }, profile: Profile, contact: DraftContact) {
+  const data = await askJson(LINKEDIN_SYSTEM, `Contact: ${contact.name}, ${contact.title || "title unknown"} at ${contact.company || "unknown company"}
+
+<voice_samples>
+${profile.voiceSamples || "(none provided: write plainly and warmly)"}
+</voice_samples>
+
+<email>
+Subject: ${email.subject}
+
+${email.body}
+</email>
+
+Rewrite this email as a LinkedIn message of at most ${LINKEDIN_LIMIT} characters, counting spaces, so it also fits a connection request note. Keep the greeting, the single most specific reason I'm reaching out, and the ask. Drop the subject, the sign-off block, links, and anything they can see on my profile. Plain text, no emojis.
+
+Reply with only a JSON object: {"message": ""}`);
+  return str(data.message).trim();
 }

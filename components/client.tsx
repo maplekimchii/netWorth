@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useFormStatus } from "react-dom";
-import { composeUrl, label as pretty } from "@/lib/format";
+import { composeUrl, label as pretty, safeUrl } from "@/lib/format";
 
 /** A status dropdown styled as a pill that saves as soon as it changes. */
 export function StatusSelect({ action, name = "status", current, options, label, hidden }: {
@@ -78,6 +78,18 @@ export function OpenInOutlook({ to, subject, body }: { to: string; subject: stri
     <a className="btn btn-sm btn-primary" target="_blank" rel="noopener" href={composeUrl(to, subject, "")}
       title="Body is copied: paste it into the message with Cmd/Ctrl+V" onClick={() => copyBody(body)}>
       Send in Outlook (paste body)
+    </a>
+  );
+}
+
+/** Opens the person's LinkedIn profile (or a LinkedIn search for them) with the message copied, ready to paste. */
+export function OpenInLinkedin({ url, name, body, primary }: { url: string; name: string; body: string; primary: boolean }) {
+  const href = safeUrl(url) !== "#" ? safeUrl(url)
+    : `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(name)}`;
+  return (
+    <a className={`btn btn-sm ${primary ? "btn-primary" : ""}`} target="_blank" rel="noopener" href={href}
+      title="Message is copied: paste it into LinkedIn with Cmd/Ctrl+V" onClick={() => void navigator.clipboard.writeText(body)}>
+      Send on LinkedIn (paste message)
     </a>
   );
 }

@@ -35,7 +35,7 @@ export function ImportClient({ fields }: { fields: readonly string[] }) {
         )}
         <div className="row">
           <Link className="btn btn-primary" href="/contacts">See contacts</Link>
-          <a className="btn" href="/import">Import more</a>
+          <a className="btn" href="/find">Import more</a>
         </div>
       </>
     );
@@ -80,7 +80,7 @@ export function ImportClient({ fields }: { fields: readonly string[] }) {
           </div>
           <div className="card-body row" style={{ borderTop: "1px solid var(--line-soft)" }}>
             <p className="muted small spacer">Map <b>name</b>, or both <b>first name</b> and <b>last name</b>.</p>
-            <a className="btn btn-ghost" href="/import">Cancel</a>
+            <a className="btn btn-ghost" href="/find">Cancel</a>
             <Submit className="btn btn-primary" pending="Importing…">Import</Submit>
           </div>
         </form>
@@ -112,14 +112,6 @@ export function ImportClient({ fields }: { fields: readonly string[] }) {
             <Submit className="btn btn-primary" pending="Reading…">Upload</Submit>
           </div>
         </form>
-      </section>
-
-      <section className="card">
-        <div className="card-head"><h2>Export</h2></div>
-        <div className="card-body row">
-          <p className="muted small spacer">Everything in one <code>.xlsx</code>, one sheet per table.</p>
-          <a className="btn" href="/export">Download .xlsx</a>
-        </div>
       </section>
     </div>
   );

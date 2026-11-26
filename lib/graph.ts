@@ -20,28 +20,36 @@ export function levelLabel(level: string) {
   return label(level.replace(/^attr:/, ""));
 }
 
-function value(c: GraphContact, level: string): string {
+/** A contact's values for one level. "How connected" holds several, comma- or semicolon-separated. */
+function values(c: GraphContact, level: string): string[] {
   const v: Record<string, unknown> = {
     type: c.type, scale: c.scale, company: c.company, team: c.team, title: c.title, school: c.school, program: c.program,
     grad_year: c.gradYear, location: c.location, status: c.status && label(c.status), source: c.source && label(c.source), how_connected: c.howConnected,
   };
   const raw = level in v ? v[level] : c.attributes[level.replace(/^attr:/, "")];
-  const s = raw == null ? "" : String(raw).trim();
-  return s || UNKNOWN;
+  const s = raw == null ? "" : String(raw);
+  // Title groups by its rank, the part before the first comma: "Managing Director, Canadian Head of Tech" → "Managing Director".
+  const parts = (level === "how_connected" ? s.split(/[,;]/) : level === "title" ? [s.split(",")[0]] : [s]).map((p) => p.trim().replace(/\s+/g, " ")).filter(Boolean);
+  return parts.length ? parts : [UNKNOWN];
 }
 
-/** Group contacts into nested levels. Bigger groups first; "Unknown" always last. */
+/** Group contacts into nested levels. Bigger groups first; "Unknown" always last.
+ * Values group case-insensitively ("Waterloo Alum" = "Waterloo alum"), shown as first seen.
+ * A contact with several values sits under each of them. */
 export function buildTree(contacts: GraphContact[], levels: string[], rootName = "Me"): TreeNode {
   const group = (rows: GraphContact[], depth: number): TreeNode[] => {
     if (depth === levels.length) {
       return rows.map((c) => ({ name: c.name, count: 1, contactId: c.id })).sort((a, b) => a.name.localeCompare(b.name));
     }
-    const buckets = new Map<string, GraphContact[]>();
+    const buckets = new Map<string, { name: string; rs: GraphContact[] }>();
     for (const c of rows) {
-      const k = value(c, levels[depth]);
-      buckets.set(k, [...(buckets.get(k) ?? []), c]);
+      // Map by lowercase key also drops a contact's own repeats ("Korean; korean").
+      for (const [key, name] of new Map(values(c, levels[depth]).map((v) => [v.toLowerCase(), v]))) {
+        if (!buckets.has(key)) buckets.set(key, { name, rs: [] });
+        buckets.get(key)!.rs.push(c);
+      }
     }
-    return [...buckets].map(([name, rs]) => ({ name, count: rs.length, children: group(rs, depth + 1) }))
+    return [...buckets.values()].map(({ name, rs }) => ({ name, count: rs.length, children: group(rs, depth + 1) }))
       .sort((a, b) => (a.name === UNKNOWN ? 1 : 0) - (b.name === UNKNOWN ? 1 : 0) || b.count - a.count || a.name.localeCompare(b.name));
   };
   return { name: rootName, count: contacts.length, children: group(contacts, 0) };

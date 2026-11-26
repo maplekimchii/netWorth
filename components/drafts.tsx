@@ -3,15 +3,20 @@
 // Saves on the Save button, Cmd/Ctrl+S, and when a field loses focus. Used on Contact and Drafts pages.
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { createPortal } from "react-dom";
-import { deleteDraft, markSent, updateDraft } from "@/app/actions";
+import { convertToLinkedin, deleteDraft, markSent, updateDraft } from "@/app/actions";
 import type { ChatEvent } from "@/app/api/draft-chat/route";
 import type { ChatTurn } from "@/lib/ai";
+import { LINKEDIN_LIMIT } from "@/lib/format";
 import { parseEdit } from "@/lib/templating";
-import { OpenInOutlook } from "./client";
+import { OpenInLinkedin, OpenInOutlook } from "./client";
 
 const noop = () => () => {};
 
-export function DraftControls({ m, to }: { m: { id: number; subject: string; body: string }; to: string }) {
+/** An email draft sends through Outlook (or LinkedIn) and can be converted; a LinkedIn draft has no subject. */
+export function DraftControls({ m, to, linkedinUrl, name }: {
+  m: { id: number; subject: string; body: string; channel: "email" | "linkedin" }; to: string; linkedinUrl: string; name: string;
+}) {
+  const [channel, setChannel] = useState(m.channel);
   const [subject, setSubject] = useState(m.subject);
   const [body, setBody] = useState(m.body);
   const [saved, setSaved] = useState({ subject: m.subject, body: m.body });
@@ -24,7 +29,13 @@ export function DraftControls({ m, to }: { m: { id: number; subject: string; bod
     setSaved({ subject, body });
   };
   const save = () => start(persist);
-  const send = () => start(async () => { await persist(); await markSent(m.id); });
+  const send = (via?: "email" | "linkedin") => start(async () => { await persist(); await markSent(m.id, via); });
+  const convert = () => start(async () => {
+    const r = await convertToLinkedin(m.id, subject, body);
+    if (r.error || r.body === undefined) { alert(r.error ?? "Could not convert."); return; }
+    setChannel("linkedin"); setSubject(""); setBody(r.body); setSaved({ subject: "", body: r.body });
+  });
+  const linkedin = channel === "linkedin";
 
   // Warn before closing the tab with unsaved text (in-app links blur the field first, which saves).
   useEffect(() => {
@@ -44,17 +55,26 @@ export function DraftControls({ m, to }: { m: { id: number; subject: string; bod
     <div className="email-editor" onKeyDown={(e) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "s") { e.preventDefault(); save(); }
     }}>
-      <input className="email-subject" aria-label="Subject" placeholder="Subject" value={subject}
-        onChange={(e) => setSubject(e.target.value)} onBlur={save} />
-      <textarea className="email-body" aria-label="Body" value={body} rows={12}
+      {linkedin ? (
+        <p className={`small ${body.length > LINKEDIN_LIMIT ? "late-text" : "muted"}`}>
+          LinkedIn message · {body.length}/{LINKEDIN_LIMIT} characters
+        </p>
+      ) : (
+        <input className="email-subject" aria-label="Subject" placeholder="Subject" value={subject}
+          onChange={(e) => setSubject(e.target.value)} onBlur={save} />
+      )}
+      <textarea className={`email-body ${linkedin ? "linkedin-body" : ""}`} aria-label={linkedin ? "Message" : "Body"} value={body} rows={linkedin ? 6 : 12}
         onChange={(e) => setBody(e.target.value)} onBlur={save} />
       <div className="row actions">
         <button type="button" className="btn btn-sm btn-primary" disabled={!dirty || pending} onClick={save}>
           {pending ? "Saving…" : dirty ? "Save" : "Saved"}
         </button>
-        {/* Opening Outlook counts as sending: it saves and marks the draft sent in one click. */}
-        <span onClick={send}><OpenInOutlook to={to} subject={subject} body={body} /></span>
-        <button type="button" className="btn btn-sm" disabled={pending} onClick={send}>Mark sent</button>
+        {/* Opening Outlook or LinkedIn counts as sending: it saves and marks the draft sent in one click. */}
+        {!linkedin && <span onClick={() => send("email")}><OpenInOutlook to={to} subject={subject} body={body} /></span>}
+        <span onClick={() => send("linkedin")}><OpenInLinkedin url={linkedinUrl} name={name} body={body} primary={linkedin} /></span>
+        <button type="button" className="btn btn-sm" disabled={pending} onClick={() => send()}>Mark sent</button>
+        {!linkedin && <button type="button" className="btn btn-sm btn-ghost" disabled={pending} onClick={convert}
+          title="AI rewrites this email as a short LinkedIn message">{pending ? "Working…" : "Convert to LinkedIn"}</button>}
         <span className="spacer" />
         <button type="button" className="btn btn-sm btn-ghost" disabled={pending}
           onClick={() => confirm("Delete this draft?") && start(() => deleteDraft(m.id))}>Delete</button>

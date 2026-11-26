@@ -4,10 +4,10 @@ import { asc, eq } from "drizzle-orm";
 import { markReplied, setStatus, updateContact } from "@/app/actions";
 import { StatusSelect } from "@/components/client";
 import { DraftControls } from "@/components/drafts";
-import { ContactDetails, ContactFormFields, Pill } from "@/components/ui";
+import { ContactDetails, ContactFormFields } from "@/components/ui";
 import { db } from "@/db";
 import { emailTemplates, messages } from "@/db/schema";
-import { getContact, STATUSES } from "@/lib/data";
+import { defaultChannel, getContact, STATUSES } from "@/lib/data";
 import { niceDate } from "@/lib/format";
 import { requireUser } from "@/lib/session";
 import { DraftEditor } from "./draft-editor";
@@ -31,7 +31,7 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
       <title>{`${c.name} · netWorth`}</title>
       <div className="page-head">
         <div>
-          <div className="row"><h1>{c.name}</h1><Pill status={c.status} /></div>
+          <div className="row"><h1>{c.name}</h1><StatusSelect action={setStatus.bind(null, id)} current={c.status} options={STATUSES} label="Status" /></div>
           <p className="sub">
             {c.title || "Title unknown"}
             {c.company && <> · <Link href={`/companies/${c.companyId}`}>{c.company}</Link></>}
@@ -45,7 +45,7 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
         <div className="stack">
           <section className="card" id="draft" aria-labelledby="draft-h">
             <div className="card-head"><h2 id="draft-h">Draft an email</h2></div>
-            <DraftEditor contactId={id} templates={tpls} preferredId={preferred?.id} />
+            <DraftEditor contactId={id} templates={tpls} preferredId={preferred?.id} channel={defaultChannel(c)} />
           </section>
 
           <section className="card" aria-labelledby="hist-h">
@@ -59,11 +59,11 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
                       <div className="title">{m.subject}</div>
                       <div className="when">
                         {m.kind === "followup" ? "Follow-up" : "First email"} · drafted {niceDate(m.createdAt)}
-                        {m.sentAt ? ` · sent ${niceDate(m.sentAt)}` : " · not sent"}
+                        {m.sentAt ? ` · sent ${m.channel === "linkedin" ? "on LinkedIn " : ""}${niceDate(m.sentAt)}` : " · not sent"}
                         {m.repliedAt && ` · replied ${niceDate(m.repliedAt)}`}
                       </div>
                       {m.sentAt ? <details><summary>Show email</summary><pre>{m.body}</pre></details>
-                        : <DraftControls m={m} to={c.email} />}
+                        : <DraftControls m={m} to={c.email} linkedinUrl={c.linkedinUrl} name={c.name} />}
                       {latest && !m.repliedAt && (
                         <div className="row actions">
                           <form className="inline" action={markReplied.bind(null, m.id)}><button className="btn btn-sm">Mark replied</button></form>
@@ -78,17 +78,10 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
         </div>
 
         <div className="stack">
-          <section className="card" aria-labelledby="status-h">
-            <div className="card-head">
-              <h2 id="status-h">Status</h2>
-              <StatusSelect action={setStatus.bind(null, id)} current={c.status} options={STATUSES} label="Status" />
-            </div>
-            {!c.email && <div className="card-body"><p className="note">No email on file. Add one in Details, or add the recipient in Outlook.</p></div>}
-          </section>
-
           <section className="card" aria-labelledby="details-h">
             <div className="card-head"><h2 id="details-h">Details</h2></div>
             <div className="card-body">
+              {!c.email && <p className="note">No email on file. Add one with Edit details, or add the recipient in Outlook.</p>}
               <details className="edit">
                 <summary className="btn btn-sm">Edit details</summary>
                 <form action={updateContact.bind(null, id)} className="stack" style={{ gap: 10, marginTop: 12 }}>

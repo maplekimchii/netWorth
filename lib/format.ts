@@ -40,6 +40,9 @@ export function composeUrl(to: string, subject: string, body: string): string {
   return `https://outlook.office.com/mail/deeplink/compose?${q.toString().replaceAll("+", "%20")}`;
 }
 
+/** LinkedIn message length cap: fits a connection request note (300 characters with Premium; free accounts get 200). */
+export const LINKEDIN_LIMIT = 300;
+
 /** A contact's line of work. Dropdown options; the AI picks from these too. */
 export const TYPES = [
   "Investment Banking",

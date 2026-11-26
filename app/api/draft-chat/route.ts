@@ -31,7 +31,7 @@ export async function POST(req: Request) {
         const prior = (await db.select().from(messages).where(eq(messages.contactId, c.id)).orderBy(messages.id))
           .filter((p) => p.id !== m.id);
         if (prior.length) send({ type: "step", text: `Read ${plural(prior.length, "earlier email")}` });
-        const prompt = ai.editPrompt({ subject: String(a.subject), body: String(a.body) }, history, String(a.request),
+        const prompt = ai.editPrompt({ subject: String(a.subject), body: String(a.body), channel: m.channel }, history, String(a.request),
           await data.getProfile(), c, co ?? null, prior);
         for await (const e of ai.streamEdit(prompt)) send(e);
       } catch (e) {
