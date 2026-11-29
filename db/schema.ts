@@ -10,7 +10,7 @@ export const contactSource = pgEnum("contact_source", ["linkedin_csv", "ai_searc
 export const appStatus = pgEnum("app_status", ["planned", "applied", "interview", "offer", "rejected"]);
 export const messageKind = pgEnum("message_kind", ["initial", "followup"]);
 export const messageChannel = pgEnum("message_channel", ["email", "linkedin"]);
-export const jobKind = pgEnum("job_kind", ["draft", "enrich"]);
+export const jobKind = pgEnum("job_kind", ["draft", "enrich", "email"]);
 export const jobStatus = pgEnum("job_status", ["running", "done", "cancelled"]);
 export const jobItemStatus = pgEnum("job_item_status", ["pending", "done", "failed"]);
 
@@ -33,6 +33,8 @@ export const companies = pgTable("companies", {
   domain: text("domain").notNull().default(""),
   scale: text("scale").notNull().default(""), // firm tier, e.g. "Bulge Bracket"; options in lib/format.ts SCALES
   priority: integer("priority").notNull().default(2),
+  // "{first}.{last}@rbc.com"; blank means detect it from contacts' emails (lib/format.ts detectEmailFormat).
+  emailFormat: text("email_format").notNull().default(""),
   notes: text("notes").notNull().default(""),
   news: text("news").notNull().default(""),
   newsUpdatedAt: timestamp("news_updated_at", { withTimezone: true }),

@@ -6,7 +6,7 @@ import { Submit } from "@/components/client";
 import { Choice, Pill } from "@/components/ui";
 import { db } from "@/db";
 import { applications, companies, contacts } from "@/db/schema";
-import { listContacts } from "@/lib/data";
+import { companyEmailFormat, listContacts } from "@/lib/data";
 import { niceDate, plural, SCALES } from "@/lib/format";
 import { requireUser } from "@/lib/session";
 
@@ -15,10 +15,11 @@ export default async function CompanyPage({ params }: PageProps<"/companies/[id]
   const id = Number((await params).id);
   const [co] = Number.isInteger(id) ? await db.select().from(companies).where(eq(companies.id, id)) : [];
   if (!co) notFound();
-  const [people, apps] = await Promise.all([
+  const [people, apps, fmt] = await Promise.all([
     listContacts({ companyId: id }),
     db.select({ a: applications, referrer: contacts.name }).from(applications)
       .leftJoin(contacts, eq(contacts.id, applications.referrerContactId)).where(eq(applications.companyId, id)),
+    companyEmailFormat(id),
   ]);
 
   return (
@@ -40,6 +41,11 @@ export default async function CompanyPage({ params }: PageProps<"/companies/[id]
               <label className="field"><span>Notes</span>
                 <textarea name="notes" rows={4} defaultValue={co.notes} placeholder="What draws you here: the group, deal flow, culture, a recent deal…" /></label>
               <div className="form-grid">
+                <label className="field full">
+                  <span>Email format <span className="hint">{fmt?.detected
+                    ? `detected from ${plural(fmt.detected, "contact")}' emails`
+                    : "{first}, {last}, {f} = first initial, {l} = last initial. Batch AI uses it to fill in emails."}</span></span>
+                  <input name="emailFormat" defaultValue={fmt?.format ?? ""} placeholder="{first}.{last}@rbc.com" /></label>
                 <label className="field"><span>Website domain</span><input name="domain" defaultValue={co.domain} placeholder="rbccm.com" /></label>
                 <label className="field"><span>Scale</span><Choice name="scale" value={co.scale} groups={SCALES} /></label>
                 <label className="field"><span>Priority</span>

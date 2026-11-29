@@ -1,15 +1,13 @@
 import Link from "next/link";
 import { asc } from "drizzle-orm";
-import { startJob } from "@/app/actions";
-import { Submit } from "@/components/client";
 import { db } from "@/db";
 import { companies, emailTemplates } from "@/db/schema";
 import { ContactFilters } from "@/components/filters";
 import { listContacts } from "@/lib/data";
-import { label, niceDate, plural } from "@/lib/format";
-import { listJobs } from "@/lib/jobs";
+import { niceDate } from "@/lib/format";
+import { JOB_TITLES, listJobs } from "@/lib/jobs";
 import { requireUser } from "@/lib/session";
-import { PickAll } from "./pick-all";
+import { BatchForm } from "./batch-form";
 
 export const metadata = { title: "Batch AI" };
 
@@ -27,52 +25,15 @@ export default async function Batch({ searchParams }: PageProps<"/batch">) {
   return (
     <div className="page-narrow">
       <div className="page-head">
-        <div><h1>Batch AI</h1><p className="sub">Draft emails or fill in graph fields for many contacts at once. Drafts are never sent: you review each one.</p></div>
+        <div><h1>Batch AI</h1><p className="sub">Run one AI task on many contacts at once. Narrow the list with the filters, pick people, start.</p></div>
       </div>
 
       <div className="stack">
         <ContactFilters arg={arg} companies={cos} clearHref="/batch" />
 
-        <form action={startJob} className="stack">
-          <section className="card">
-            <div className="card-head"><h2>What to do</h2></div>
-            <div className="card-body stack" style={{ gap: 12 }}>
-              <div className="row">
-                <label className="row"><input type="radio" name="kind" value="draft" defaultChecked /> Draft a message for each <span className="hint">(LinkedIn when there is no email)</span></label>
-                <label className="row"><input type="radio" name="kind" value="enrich" /> Fill in missing type, scale, team, and school</label>
-              </div>
-              <label className="field"><span>Template <span className="hint">for drafts</span></span>
-                <select name="templateId" defaultValue={tpls.find((t) => t.kind === "initial")?.id}>
-                  {tpls.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-                </select></label>
-              <label className="field"><span>Instruction <span className="hint">for drafts, e.g. &quot;personable, mention a shared school if there is one&quot;</span></span>
-                <textarea name="instruction" rows={3} /></label>
-            </div>
-          </section>
-
-          <section className="card">
-            <div className="card-head">
-              <h2>{plural(people.length, "contact")}</h2>
-              <PickAll />
-            </div>
-            {people.length ? (
-              <ul className="list">
-                {people.map((c) => (
-                  <li key={c.id}>
-                    <input type="checkbox" name="contactId" value={c.id} id={`c-${c.id}`} />
-                    <label className="grow" htmlFor={`c-${c.id}`}>
-                      <span className="title">{c.name}</span>{c.company && <span className="muted"> · {c.company}</span>}
-                      <div className="sub">{label(c.status)}{c.title && ` · ${c.title}`}</div>
-                    </label>
-                  </li>
-                ))}
-              </ul>
-            ) : <p className="empty">No contacts match these filters.</p>}
-            <div className="card-body row" style={{ borderTop: "1px solid var(--line-soft)", justifyContent: "flex-end" }}>
-              <Submit className="btn btn-primary" pending="Starting…" disabled={!people.length}>Start batch</Submit>
-            </div>
-          </section>
-        </form>
+        <BatchForm templates={tpls} people={people.map((c) => ({
+          id: c.id, name: c.name, company: c.company, status: c.status, title: c.title, hasEmail: !!c.email, hasType: !!c.type,
+        }))} />
 
         {recent.length > 0 && (
           <section className="card">
@@ -81,7 +42,7 @@ export default async function Batch({ searchParams }: PageProps<"/batch">) {
               {recent.map((j) => (
                 <li key={j.id}>
                   <div className="grow">
-                    <Link className="title" href={`/batch/${j.id}`}>{j.kind === "draft" ? "Drafts" : "Fill fields"} · {niceDate(j.createdAt)}</Link>
+                    <Link className="title" href={`/batch/${j.id}`}>{JOB_TITLES[j.kind]} · {niceDate(j.createdAt)}</Link>
                     <div className="sub">{j.done}/{j.total} done{j.failed ? ` · ${j.failed} failed` : ""}{j.instruction && ` · ${j.instruction}`}</div>
                   </div>
                   <span className={`pill ${j.status === "running" ? "s-warn" : j.status === "done" ? "s-replied" : "s-dead"}`}>{j.status}</span>

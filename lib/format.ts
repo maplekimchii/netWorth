@@ -75,3 +75,37 @@ export const SCALES: Record<string, readonly string[]> = {
   Other: ["Fintech / Startup", "Corporate", "Insurer", "Other"],
 };
 export const ALL_SCALES = Object.values(SCALES).flat();
+
+/** Email address formats, most common first. Tokens: {first}, {last}, {f} (first initial), {l} (last initial). */
+const EMAIL_FORMATS = ["{first}.{last}", "{f}{last}", "{first}{last}", "{f}.{last}", "{first}_{last}", "{first}-{last}",
+  "{last}.{first}", "{last}{f}", "{first}{l}", "{first}", "{last}"];
+
+/** First and last name as plain lowercase letters: "José Kim-Lee, CFA" → jose, kimlee. Null without both. */
+function nameParts(name: string) {
+  const w = name.split(",")[0].normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
+    .split(/\s+/).map((p) => p.replace(/[^a-z]/g, "")).filter(Boolean);
+  return w.length < 2 ? null : { first: w[0], last: w.at(-1)! };
+}
+
+/** "{first}.{last}@rbc.com" + "Jane Doe" → "jane.doe@rbc.com". Empty when the format or name can't make one. */
+export function applyEmailFormat(format: string, name: string): string {
+  const p = nameParts(name);
+  if (!p || !/^[^@\s]+@[^@\s]+\.[a-z]+$/i.test(format)) return "";
+  return format.toLowerCase().replace(/\{(first|last|f|l)\}/g, (_, k: string) =>
+    k === "f" ? p.first[0] : k === "l" ? p.last[0] : p[k as "first" | "last"]);
+}
+
+export const validEmailFormat = (f: string) => /\{(first|last)\}/.test(f) && applyEmailFormat(f, "Ab Cd") !== "";
+
+/** The format most of these people's emails follow, with how many match it. Null when none match a known format. */
+export function detectEmailFormat(people: { name: string; email: string }[]): { format: string; count: number } | null {
+  const tally = new Map<string, number>();
+  for (const { name, email } of people) {
+    const e = email.trim().toLowerCase();
+    const domain = e.split("@")[1];
+    const f = domain && EMAIL_FORMATS.map((x) => `${x}@${domain}`).find((x) => applyEmailFormat(x, name) === e);
+    if (f) tally.set(f, (tally.get(f) ?? 0) + 1);
+  }
+  const [best] = [...tally].sort((a, b) => b[1] - a[1]);
+  return best ? { format: best[0], count: best[1] } : null;
+}

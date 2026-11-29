@@ -9,7 +9,7 @@ import * as ai from "@/lib/ai";
 import * as data from "@/lib/data";
 import * as importers from "@/lib/importers";
 import * as jobs from "@/lib/jobs";
-import { plural } from "@/lib/format";
+import { plural, validEmailFormat } from "@/lib/format";
 import { go, requireUser } from "@/lib/session";
 import { AIError, unfilled } from "@/lib/templating";
 
@@ -186,8 +186,10 @@ export async function deleteCompanies(fd: FormData) {
 
 export async function updateCompany(id: number, fd: FormData) {
   await requireUser();
+  const format = s(fd, "emailFormat").toLowerCase();
+  if (format && !validEmailFormat(format)) go(`/companies/${id}`, "Email format needs {first} or {last} and a domain, e.g. {first}.{last}@rbc.com.");
   await db.update(companies).set({
-    domain: s(fd, "domain"), scale: s(fd, "scale"), priority: optInt(s(fd, "priority")) ?? 2, notes: s(fd, "notes"),
+    domain: s(fd, "domain"), scale: s(fd, "scale"), emailFormat: format, priority: optInt(s(fd, "priority")) ?? 2, notes: s(fd, "notes"),
   }).where(eq(companies.id, id));
   go(`/companies/${id}`, "Saved.");
 }
@@ -347,7 +349,8 @@ export async function importSheet(_prev: ImportState, fd: FormData): Promise<Imp
 
 export async function startJob(fd: FormData) {
   await requireUser();
-  const kind = s(fd, "kind") === "enrich" ? "enrich" : "draft";
+  const k = s(fd, "kind");
+  const kind = k === "enrich" || k === "email" ? k : "draft";
   const ids = fd.getAll("contactId").map(Number).filter(Number.isInteger);
   let id: number;
   try {

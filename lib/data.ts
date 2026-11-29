@@ -4,7 +4,7 @@ import { db } from "@/db";
 import {
   applications, companies, contactSource, contactStatus, appStatus, contacts, messageChannel, messages, profile,
 } from "@/db/schema";
-import { addDays, today, TYPES, TZ } from "./format";
+import { addDays, detectEmailFormat, today, TYPES, TZ } from "./format";
 import type { Profile } from "./templating";
 
 export const STATUSES = contactStatus.enumValues;
@@ -153,6 +153,16 @@ export async function listContacts(f: { status?: string; companyId?: number; sou
     .leftJoin(companies, eq(companies.id, contacts.companyId)).where(and(...where))
     .orderBy(desc(contacts.createdAt), desc(contacts.id));
   return rows.map((r) => ({ ...r.c, company: r.company }));
+}
+
+/** A company's email format: the saved one, else the one most of its contacts' emails follow. */
+export async function companyEmailFormat(companyId: number): Promise<{ format: string; detected: number } | null> {
+  const [co] = await db.select({ format: companies.emailFormat }).from(companies).where(eq(companies.id, companyId));
+  if (co?.format) return { format: co.format, detected: 0 };
+  const people = await db.select({ name: contacts.name, email: contacts.email }).from(contacts)
+    .where(and(eq(contacts.companyId, companyId), sql`${contacts.email} <> ''`));
+  const d = detectEmailFormat(people);
+  return d && { format: d.format, detected: d.count };
 }
 
 export async function getProfile(): Promise<Profile> {

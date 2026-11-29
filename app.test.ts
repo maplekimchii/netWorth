@@ -10,7 +10,7 @@ import * as ai from "@/lib/ai";
 import * as importers from "@/lib/importers";
 import * as jobs from "@/lib/jobs";
 import { buildTree, parseLevels, type GraphContact } from "@/lib/graph";
-import { composeUrl, niceDate, safeUrl, today } from "@/lib/format";
+import { applyEmailFormat, composeUrl, detectEmailFormat, niceDate, safeUrl, today, validEmailFormat } from "@/lib/format";
 import { AIError, applySlots, extractSlots, fillData, parseEdit, parseJson, unfilled } from "@/lib/templating";
 
 vi.mock("@/db", async () => {
@@ -567,6 +567,34 @@ describe("batch jobs", () => {
     expect(openaiCalls).toHaveLength(0);
   });
 
+  it("fills emails from the company's detected format, else an AI-found one it saves, and skips people who have one", async () => {
+    await data.addContact("Ann Lee", "paste", "RBC", { email: "ann.lee@rbc.com" });
+    await data.addContact("Cy Wu", "paste", "RBC", { email: "cy.wu@rbc.com" });
+    const b = (await data.addContact("Bob Roe-Smith", "paste", "RBC"))!;
+    const has = (await data.addContact("Dee Ko", "paste", "RBC", { email: "dee@gmail.com" }))!;
+    const t = (await data.addContact("Tim Ng", "paste", "TD"))!;
+    const solo = (await data.addContact("Cher", "paste", "TD"))!;
+    openaiReply = '{"format": "{F}{last}@td.com"}';
+    const job = await runAll(await jobs.createJob("email", "", null, [b, has, t, solo]));
+    expect(job.items.map((i) => [i.status, i.error])).toEqual([
+      ["done", "bob.roesmith@rbc.com · guessed from {first}.{last}@rbc.com"],
+      ["done", "Already had an email."],
+      ["done", "tng@td.com · guessed from {f}{last}@td.com"],
+      ["failed", "Needs a first and last name."],
+    ]);
+    expect(openaiCalls).toHaveLength(1); // RBC came from coworkers; TD's AI answer was saved and reused
+    expect((await data.getContact(has))!.email).toBe("dee@gmail.com");
+    const [td] = await db.select().from(schema.companies).where(sql`name = 'TD'`);
+    expect(td.emailFormat).toBe("{f}{last}@td.com");
+  });
+
+  it("fails an email item when the AI finds no format", async () => {
+    const a = (await data.addContact("Ann Lee", "paste", "Nowhere Inc"))!;
+    openaiReply = '{"format": ""}';
+    const job = await runAll(await jobs.createJob("email", "", null, [a]));
+    expect(job.items[0].error).toContain("Couldn't find Nowhere Inc's email format");
+  });
+
   it("enrich fills only blank fields, including the company's scale, and only with listed options", async () => {
     const a = (await data.addContact("Ann Lee", "paste", "Figma", { school: "UofT" }))!;
     openaiReply = '{"type": "Investment Banking", "scale": "Design software", "team": "Growth", "school": "Waterloo", "program": "CS", "grad_year": "2021"}';
@@ -637,5 +665,23 @@ describe("network graph", () => {
     expect(parseLevels("school,attr:city,bogus,school", ["city"])).toEqual(["school", "attr:city"]);
     expect(parseLevels("bogus", [])).toEqual(["type", "scale", "company"]);
     expect(parseLevels(undefined, [])).toEqual(["type", "scale", "company"]);
+  });
+});
+
+describe("email formats", () => {
+  it("applies formats to names, dropping accents, suffixes, and middle names", () => {
+    expect(applyEmailFormat("{first}.{last}@rbc.com", "José María Kim-Lee, CFA")).toBe("jose.kimlee@rbc.com");
+    expect(applyEmailFormat("{f}{l}{last}@x.ca", "Ann Lee")).toBe("allee@x.ca");
+    expect(applyEmailFormat("{first}.{last}@rbc.com", "Cher")).toBe("");
+    expect(applyEmailFormat("{first}.{last}", "Ann Lee")).toBe("");
+  });
+
+  it("detects the most common format and validates typed ones", () => {
+    expect(detectEmailFormat([
+      { name: "Ann Lee", email: "Ann.Lee@rbc.com" }, { name: "Bo Wu", email: "bo.wu@rbc.com" },
+      { name: "Cy Ko", email: "cko@rbc.com" }, { name: "Dee", email: "dee@rbc.com" }, { name: "Ed Fox", email: "x@y.com" },
+    ])).toEqual({ format: "{first}.{last}@rbc.com", count: 2 });
+    expect(detectEmailFormat([{ name: "Ed Fox", email: "zz@y.com" }])).toBeNull();
+    expect([validEmailFormat("{f}{last}@td.com"), validEmailFormat("jobs@td.com"), validEmailFormat("{first}")]).toEqual([true, false, false]);
   });
 });

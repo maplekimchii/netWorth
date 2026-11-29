@@ -83,6 +83,18 @@ export async function researchCompany(name: string): Promise<string> {
   return bullets.map((b) => `- ${str(b)}`).join("\n");
 }
 
+/** The email address format a company uses, from web search: "{first}.{last}@rbc.com". Empty when not found. */
+export async function emailFormat(company: string, domain: string): Promise<string> {
+  const data = await askJson("You find the email address format a company uses for its employees. Use web search. "
+    + "Give only a format you found evidence for, such as email-format sites or published employee addresses. Never guess.",
+  `What email address format does ${company}${domain ? ` (website ${domain})` : ""} use for its employees? `
+    + "If it has several domains, give the one its Canadian offices use.\n"
+    + 'Write the format with these placeholders: {first} first name, {last} last name, {f} first initial, {l} last initial. '
+    + 'Example: {first}.{last}@rbc.com\n'
+    + 'Reply with only a JSON object: {"format": "the format, or empty if you found no evidence"}', true);
+  return str(data.format).trim().toLowerCase();
+}
+
 const SLOT_SYSTEM = "You fill in short passages for the user's networking emails, in the user's own voice. Reference the tone "
   + "and word choice of the voice samples. Sound professional and like a real person writing one email, "
   + "not a spam bot: skip flattery and filler, and never invent facts that are not in "

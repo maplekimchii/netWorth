@@ -4,9 +4,11 @@ import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { companies, contacts, emailTemplates, jobItems, jobs, messages } from "@/db/schema";
 import * as ai from "./ai";
-import { defaultChannel, getContact, getProfile, recordDraft } from "./data";
+import { companyEmailFormat, defaultChannel, getContact, getProfile, recordDraft } from "./data";
+import { applyEmailFormat, validEmailFormat } from "./format";
 
-export type JobKind = "draft" | "enrich";
+export type JobKind = "draft" | "enrich" | "email";
+export const JOB_TITLES: Record<JobKind, string> = { draft: "Draft messages", email: "Fill in emails", enrich: "Fill in fields" };
 
 export async function createJob(kind: JobKind, instruction: string, templateId: number | null, contactIds: number[]) {
   if (!contactIds.length) throw new Error("Pick at least one contact.");
@@ -58,7 +60,8 @@ export async function runItem(itemId: number): Promise<{ status: "done" | "faile
   if (!row || row.i.status !== "pending" || row.j.status !== "running") return { status: "skipped" };
   let result: { status: "done" | "failed"; error?: string; messageId?: number | null };
   try {
-    result = row.j.kind === "draft" ? await draftItem(row.j, row.i.contactId) : await enrichItem(row.i.contactId);
+    result = row.j.kind === "draft" ? await draftItem(row.j, row.i.contactId)
+      : row.j.kind === "email" ? await emailItem(row.i.contactId) : await enrichItem(row.i.contactId);
   } catch (e) {
     result = { status: "failed", error: (e as Error).message };
   }
@@ -98,6 +101,27 @@ async function enrichItem(contactId: number) {
     await db.update(companies).set({ scale: e.scale }).where(and(eq(companies.id, co.id), eq(companies.scale, "")));
   }
   return { status: "done" as const };
+}
+
+/** Fill a blank email from the company's format: saved, else detected from coworkers, else found by AI and saved.
+ * The item's note says which format it used, since the address is a guess. */
+async function emailItem(contactId: number) {
+  const c = await getContact(contactId);
+  if (!c) return { status: "failed" as const, error: "Contact was deleted." };
+  if (c.email) return { status: "done" as const, error: "Already had an email." };
+  if (!c.companyId) return { status: "failed" as const, error: "No company, so no email format." };
+  let format = (await companyEmailFormat(c.companyId))?.format ?? "";
+  if (!format) {
+    // ponytail: parallel workers may each ask the AI for the same new company; a per-company lock if cost matters.
+    const [co] = await db.select().from(companies).where(eq(companies.id, c.companyId));
+    format = await ai.emailFormat(co.name, co.domain);
+    if (!validEmailFormat(format)) return { status: "failed" as const, error: `Couldn't find ${co.name}'s email format. Add it on the company page.` };
+    await db.update(companies).set({ emailFormat: format }).where(and(eq(companies.id, co.id), eq(companies.emailFormat, "")));
+  }
+  const email = applyEmailFormat(format, c.name);
+  if (!email) return { status: "failed" as const, error: "Needs a first and last name." };
+  await db.update(contacts).set({ email }).where(and(eq(contacts.id, contactId), eq(contacts.email, "")));
+  return { status: "done" as const, error: `${email} · guessed from ${format}` };
 }
 
 /** Pending item ids, for the browser's runner. */

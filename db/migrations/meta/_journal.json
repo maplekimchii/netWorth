@@ -64,6 +64,13 @@
       "when": 1795721918266,
       "tag": "0008_message_channel",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1795984048382,
+      "tag": "0009_company_email_format",
+      "breakpoints": true
     }
   ]
 }

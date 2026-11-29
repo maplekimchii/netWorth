@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { cancelJob, retryJob } from "@/app/actions";
 import { Pill } from "@/components/ui";
 import { niceDate } from "@/lib/format";
-import { getJob } from "@/lib/jobs";
+import { getJob, JOB_TITLES } from "@/lib/jobs";
 import { requireUser } from "@/lib/session";
 import { Runner } from "./runner";
 
@@ -21,7 +21,7 @@ export default async function JobPage({ params }: PageProps<"/batch/[id]">) {
       <title>{`Batch ${id} · netWorth`}</title>
       <div className="page-head">
         <div>
-          <h1>{job.kind === "draft" ? "Batch drafts" : "Fill in fields"}</h1>
+          <h1>{JOB_TITLES[job.kind]}</h1>
           <p className="sub">
             Started {niceDate(job.createdAt)}
             {job.kind === "draft" && ` · ${job.template ?? "no template"}`}
