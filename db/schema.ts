@@ -1,7 +1,7 @@
 // Postgres port of the Flask app's SQLite schema (db.py), plus the v2 tables.
 import { sql } from "drizzle-orm";
 import {
-  check, date, integer, jsonb, pgEnum, pgTable, serial, text, timestamp, uniqueIndex,
+  boolean, check, date, integer, jsonb, pgEnum, pgTable, serial, text, timestamp, uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 export const contactStatus = pgEnum("contact_status",
@@ -83,6 +83,7 @@ export const messages = pgTable("messages", {
   sentAt: timestamp("sent_at", { withTimezone: true }),
   channel: messageChannel("channel").notNull().default("email"), // where it was sent; set by markSent
   repliedAt: timestamp("replied_at", { withTimezone: true }),
+  later: boolean("later").notNull().default(false), // unsent draft parked in Drafts › Later, off the Today page
 });
 
 export const applications = pgTable("applications", {

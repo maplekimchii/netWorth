@@ -3,7 +3,7 @@
 // Saves on the Save button, Cmd/Ctrl+S, and when a field loses focus. Used on Contact and Drafts pages.
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { createPortal } from "react-dom";
-import { convertToLinkedin, deleteDraft, markSent, updateDraft } from "@/app/actions";
+import { convertToLinkedin, deleteDraft, markSent, setLater, updateDraft } from "@/app/actions";
 import type { ChatEvent } from "@/app/api/draft-chat/route";
 import type { ChatTurn } from "@/lib/ai";
 import { LINKEDIN_LIMIT } from "@/lib/format";
@@ -14,7 +14,7 @@ const noop = () => () => {};
 
 /** An email draft sends through Outlook (or LinkedIn) and can be converted; a LinkedIn draft has no subject. */
 export function DraftControls({ m, to, linkedinUrl, name }: {
-  m: { id: number; subject: string; body: string; channel: "email" | "linkedin" }; to: string; linkedinUrl: string; name: string;
+  m: { id: number; subject: string; body: string; channel: "email" | "linkedin"; later: boolean }; to: string; linkedinUrl: string; name: string;
 }) {
   const [channel, setChannel] = useState(m.channel);
   const [subject, setSubject] = useState(m.subject);
@@ -76,6 +76,10 @@ export function DraftControls({ m, to, linkedinUrl, name }: {
         {!linkedin && <button type="button" className="btn btn-sm btn-ghost" disabled={pending} onClick={convert}
           title="AI rewrites this email as a short LinkedIn message">{pending ? "Working…" : "Convert to LinkedIn"}</button>}
         <span className="spacer" />
+        <button type="button" className="btn btn-sm btn-ghost" disabled={pending}
+          title={m.later ? undefined : "Keep it, but off the Today page and the Unsent list"}
+          onClick={() => start(async () => { await persist(); await setLater(m.id, !m.later); })}>
+          {m.later ? "Move back to Unsent" : "Save for later"}</button>
         <button type="button" className="btn btn-sm btn-ghost" disabled={pending}
           onClick={() => confirm("Delete this draft?") && start(() => deleteDraft(m.id))}>Delete</button>
       </div>

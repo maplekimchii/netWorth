@@ -133,15 +133,23 @@ export async function deleteDraft(messageId: number) {
   refresh();
 }
 
+export async function setLater(messageId: number, later: boolean) {
+  await requireUser();
+  await data.setLater(messageId, later);
+  refresh();
+}
+
 export async function deleteDrafts(fd: FormData) {
   await requireUser();
-  const ids = fd.has("all") ? (await data.listDrafts()).map((d) => d.m.id)
+  const view = s(fd, "view") === "later" ? "later" : "unsent";
+  const back = view === "later" ? "/drafts?view=later" : "/drafts";
+  const ids = fd.has("all") ? (await data.listDrafts(view)).map((d) => d.m.id)
     : fd.getAll("id").map(Number).filter(Number.isInteger);
-  if (!ids.length) go("/drafts", "Tick the drafts to delete first.");
+  if (!ids.length) go(back, "Tick the drafts to delete first.");
   // ponytail: one delete per draft so each contact's status resets; batch it if draft counts get large.
   for (const id of ids) await data.deleteDraft(id);
   refresh();
-  go("/drafts", `Deleted ${plural(ids.length, "draft")}.`);
+  go(back, `Deleted ${plural(ids.length, "draft")}.`);
 }
 
 export async function markSent(messageId: number, channel?: unknown) { // unknown: a bound form action passes FormData here

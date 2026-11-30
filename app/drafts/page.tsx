@@ -6,7 +6,7 @@ import { DraftControls } from "@/components/drafts";
 import { ContactDetails, FollowupActions, Pill } from "@/components/ui";
 import { db } from "@/db";
 import { companies } from "@/db/schema";
-import { getContact, listDrafts } from "@/lib/data";
+import { getContact, listDrafts, type DraftView } from "@/lib/data";
 import { niceDate, plural } from "@/lib/format";
 import { requireUser } from "@/lib/session";
 
@@ -15,12 +15,13 @@ export const metadata = { title: "Drafts" };
 export default async function Drafts({ searchParams }: PageProps<"/drafts">) {
   await requireUser();
   const a = await searchParams;
-  const sent = a.view === "sent";
-  const [unsent, sentList] = await Promise.all([listDrafts(), listDrafts(true)]);
-  const drafts = sent ? sentList : unsent;
+  const view: DraftView = a.view === "sent" || a.view === "later" ? a.view : "unsent";
+  const sent = view === "sent";
+  const [unsent, later, sentList] = await Promise.all([listDrafts(), listDrafts("later"), listDrafts("sent")]);
+  const drafts = { unsent, later, sent: sentList }[view];
   const id = Number(a.id);
   const sel = drafts.find((d) => d.m.id === id) ?? drafts[0];
-  const href = (q: string) => `/drafts?${sent ? "view=sent&" : ""}${q}`;
+  const href = (q: string) => `/drafts?${view === "unsent" ? "" : `view=${view}&`}${q}`;
   const c = sel ? await getContact(sel.m.contactId) : null;
   const [co] = c?.companyId ? await db.select().from(companies).where(eq(companies.id, c.companyId)) : [];
 
@@ -29,21 +30,25 @@ export default async function Drafts({ searchParams }: PageProps<"/drafts">) {
       <div className="page-head">
         <div><h1>Drafts</h1><p className="sub">{sent
           ? `${plural(sentList.length, "sent email")}. Track replies, or move one back to drafts if it never went out.`
+          : view === "later" ? `${plural(later.length, "draft")} saved for later. They stay off the Today page until you move them back.`
           : `${plural(unsent.length, "unsent draft")}. Send in Outlook copies the body: paste it into the message and send.`}</p></div>
         <Link className="btn" href="/batch">Batch draft</Link>
       </div>
       <nav className="row tabs" aria-label="Drafts view">
-        <Link className={`btn btn-sm${sent ? " btn-ghost" : ""}`} href="/drafts" aria-current={!sent ? "page" : undefined}>Unsent · {unsent.length}</Link>
-        <Link className={`btn btn-sm${sent ? "" : " btn-ghost"}`} href="/drafts?view=sent" aria-current={sent ? "page" : undefined}>Sent · {sentList.length}</Link>
+        {([["unsent", "Unsent", unsent], ["later", "Later", later], ["sent", "Sent", sentList]] as const).map(([v, name, list]) => (
+          <Link key={v} className={`btn btn-sm${v === view ? "" : " btn-ghost"}`} href={v === "unsent" ? "/drafts" : `/drafts?view=${v}`}
+            aria-current={v === view ? "page" : undefined}>{name} · {list.length}</Link>
+        ))}
       </nav>
       {sel && c ? (
         <div className="drafts-layout">
           <nav className="card drafts-list" aria-label="Drafts">
             {!sent && (
               <form id="bulk" action={deleteDrafts} className="card-body row" style={{ borderBottom: "1px solid var(--line-soft)" }}>
+                <input type="hidden" name="view" value={view} />
                 <ConfirmButton className="btn btn-sm" confirm="Delete the ticked drafts?">Delete selected</ConfirmButton>
                 <ConfirmButton className="btn btn-sm btn-ghost" name="all" value="1"
-                  confirm="Delete ALL unsent drafts? This can't be undone.">Delete all</ConfirmButton>
+                  confirm={`Delete ALL ${view === "later" ? "saved-for-later" : "unsent"} drafts? This can't be undone.`}>Delete all</ConfirmButton>
               </form>
             )}
             <ul className="list">
@@ -113,7 +118,7 @@ export default async function Drafts({ searchParams }: PageProps<"/drafts">) {
             )}
           </aside>
         </div>
-      ) : <div className="card"><p className="empty">{sent ? "No sent emails yet." : "No unsent drafts."}</p></div>}
+      ) : <div className="card"><p className="empty">{sent ? "No sent emails yet." : view === "later" ? "Nothing saved for later. Use Save for later on a draft to park it here." : "No unsent drafts."}</p></div>}
     </>
   );
 }

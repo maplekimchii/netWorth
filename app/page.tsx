@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { markSent, setStatus } from "@/app/actions";
+import { markSent, setLater, setStatus } from "@/app/actions";
 import { FollowupActions, Pill } from "@/components/ui";
 import { stats, todayView } from "@/lib/data";
 import { niceDate, plural, TZ } from "@/lib/format";
@@ -61,6 +61,7 @@ export default async function Today() {
                     <Link className="title" href={`/contacts/${m.contactId}`}>{m.name}</Link>
                     <div className="sub">{m.subject} · drafted {niceDate(m.createdAt)}</div>
                   </div>
+                  <form className="inline" action={setLater.bind(null, m.id, true)}><button className="btn btn-sm btn-ghost">Later</button></form>
                   <form className="inline" action={markSent.bind(null, m.id)}><button className="btn btn-sm">Mark sent</button></form>
                 </li>
               ))}

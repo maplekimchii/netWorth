@@ -217,11 +217,19 @@ export async function deleteDraft(messageId: number) {
 }
 
 /** Unsent drafts, newest first; or with `sent`, sent emails, most recently sent first. */
-export async function listDrafts(sent = false) {
+/** Park an unsent draft in Later, or bring it back. */
+export async function setLater(messageId: number, later: boolean) {
+  await db.update(messages).set({ later }).where(and(eq(messages.id, messageId), isNull(messages.sentAt)));
+}
+
+export type DraftView = "unsent" | "later" | "sent";
+
+export async function listDrafts(view: DraftView = "unsent") {
+  const sent = view === "sent";
   return db.select({ m: messages, name: contacts.name, email: contacts.email, linkedinUrl: contacts.linkedinUrl, company: companies.name })
     .from(messages).innerJoin(contacts, eq(contacts.id, messages.contactId))
     .leftJoin(companies, eq(companies.id, contacts.companyId))
-    .where(sent ? isNotNull(messages.sentAt) : isNull(messages.sentAt))
+    .where(sent ? isNotNull(messages.sentAt) : and(isNull(messages.sentAt), eq(messages.later, view === "later")))
     .orderBy(sent ? desc(messages.sentAt) : desc(messages.createdAt));
 }
 
@@ -284,7 +292,7 @@ export async function todayView(day = today()) {
   const unsent = await db.select({
     id: messages.id, subject: messages.subject, createdAt: messages.createdAt, contactId: contacts.id, name: contacts.name,
   }).from(messages).innerJoin(contacts, eq(contacts.id, messages.contactId))
-    .where(and(isNull(messages.sentAt), eq(contacts.status, "drafted"),
+    .where(and(isNull(messages.sentAt), eq(messages.later, false), eq(contacts.status, "drafted"),
       sql`${localDate(messages.createdAt)} <= ${addDays(day, -2)}::date`))
     .orderBy(messages.createdAt);
   const staleApps = await db.select({ a: applications, company: companies.name }).from(applications)
