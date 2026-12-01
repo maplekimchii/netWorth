@@ -23,13 +23,17 @@ export default async function Contacts({ searchParams }: PageProps<"/contacts">)
         <div><h1>Contacts</h1><p className="sub">{plural(rows.length, "person", "people")}</p></div>
       </div>
 
-      <details className="add-form">
+      <details className="add-form" open={!!arg("add")}>
         <summary className="btn btn-primary">Add contact</summary>
         <section className="card">
-          <form action={addContact} className="card-body">
+          {/* Keyed on the flash so each save remounts with fresh fields and focus back on Name. */}
+          <form key={arg("flash")} action={addContact} className="card-body">
             <input type="hidden" name="source" value="paste" />
-            <ContactFormFields />
-            <div className="form-actions"><button className="btn btn-primary">Save contact</button></div>
+            <ContactFormFields v={{ company: arg("company") }} focus={!!arg("add")} />
+            <div className="form-actions">
+              <button className="btn btn-primary">Save and add another</button>
+              <button className="btn" name="next" value="open">Save and open</button>
+            </div>
           </form>
         </section>
       </details>

@@ -42,7 +42,9 @@ export async function addContact(fd: FormData) {
     go("/contacts", (e as Error).message);
   }
   if (id === null) go("/contacts", `${s(fd, "name")} at ${s(fd, "company") || "no company"} is already saved.`);
-  go(`/contacts/${id}`);
+  if (s(fd, "next") === "open") go(`/contacts/${id}`);
+  // Default: back to the add form, company kept, since contacts usually come in batches.
+  go(`/contacts?add=1&company=${encodeURIComponent(s(fd, "company"))}`, `Added ${s(fd, "name")}.`);
 }
 
 export async function updateContact(id: number, fd: FormData) {
@@ -185,7 +187,7 @@ export async function markReplied(messageId: number) {
 export async function addCompany(fd: FormData) {
   await requireUser();
   const id = await data.getOrCreateCompany(s(fd, "name"));
-  go(id ? `/companies/${id}` : "/companies");
+  go("/companies?add=1", id ? `Added ${s(fd, "name")}.` : undefined);
 }
 
 export async function deleteCompanies(fd: FormData) {

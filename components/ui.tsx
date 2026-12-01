@@ -65,11 +65,11 @@ type Values = Partial<Record<"name" | "company" | "title" | "email" | "linkedinU
   | "type" | "team" | "school" | "program" | "gradYear" | "gender" | "location", string | number | null>> & { attributes?: Record<string, string> };
 
 /** Shared by Add contact, Edit details, and the parsed-profile form. */
-export function ContactFormFields({ v = {}, notes = false }: { v?: Values; notes?: boolean }) {
+export function ContactFormFields({ v = {}, notes = false, focus = false }: { v?: Values; notes?: boolean; focus?: boolean }) {
   const d = (k: keyof Values) => (v[k] ?? "").toString();
   return (
     <div className="form-grid">
-      <label className="field"><span>Name</span><input name="name" defaultValue={d("name")} required /></label>
+      <label className="field"><span>Name</span><input name="name" defaultValue={d("name")} required autoFocus={focus} /></label>
       <label className="field"><span>Company</span><input name="company" defaultValue={d("company")} /></label>
       <label className="field"><span>Title</span><input name="title" defaultValue={d("title")} /></label>
       <label className="field"><span>Type <span className="hint">their line of work</span></span>
