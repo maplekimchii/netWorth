@@ -201,6 +201,10 @@ input[type="file"] { height: auto; padding: 6px; }
 .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
 .toolbar input[type="search"] { flex: 1 1 220px; width: auto; }
 .toolbar select { width: auto; }
+.more-filters > summary { list-style: none; }
+.more-filters > summary::-webkit-details-marker { display: none; }
+.more-filters[open] { flex-basis: 100%; order: 1; }
+.more-filters > .toolbar { margin: 8px 0 0; }
 @container (max-width: 560px) { .form-grid { grid-template-columns: minmax(0, 1fr); } }
 
 /* A <select> that looks like a status pill */

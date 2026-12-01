@@ -1,11 +1,8 @@
 import Link from "next/link";
-import { asc } from "drizzle-orm";
 import { addContact, deleteContacts, setStatus } from "@/app/actions";
 import { ConfirmButton, StatusSelect } from "@/components/client";
 import { ContactFormFields } from "@/components/ui";
-import { db } from "@/db";
-import { companies } from "@/db/schema";
-import { ContactFilters, FILTER_KEYS } from "@/components/filters";
+import { ContactFilters, contactFilter, FILTER_KEYS } from "@/components/filters";
 import { listContacts, STATUSES } from "@/lib/data";
 import { label, niceDate, plural, today } from "@/lib/format";
 import { requireUser } from "@/lib/session";
@@ -17,10 +14,7 @@ export default async function Contacts({ searchParams }: PageProps<"/contacts">)
   const a = await searchParams;
   const arg = (k: string) => (typeof a[k] === "string" ? (a[k] as string) : "");
   const filtered = FILTER_KEYS.some((k) => arg(k));
-  const [rows, cos] = await Promise.all([
-    listContacts({ q: arg("q"), status: arg("status"), type: arg("type"), source: arg("source"), companyId: Number(arg("companyId")) || undefined }),
-    db.select({ id: companies.id, name: companies.name }).from(companies).orderBy(asc(companies.name)),
-  ]);
+  const rows = await listContacts(contactFilter(arg));
   const now = today();
 
   return (
@@ -40,7 +34,7 @@ export default async function Contacts({ searchParams }: PageProps<"/contacts">)
         </section>
       </details>
 
-      <ContactFilters arg={arg} companies={cos} clearHref="/contacts" />
+      <ContactFilters arg={arg} clearHref="/contacts" />
 
       <div className="card">
         {rows.length ? (

@@ -1,34 +1,61 @@
 import Link from "next/link";
 import { asc, countDistinct, eq } from "drizzle-orm";
 import { addCompany, deleteCompanies } from "@/app/actions";
-import { ConfirmButton } from "@/components/client";
+import { AutoSelect, ConfirmButton } from "@/components/client";
 import { db } from "@/db";
 import { applications, companies, contacts } from "@/db/schema";
-import { niceDate, plural } from "@/lib/format";
+import { niceDate, plural, SCALES } from "@/lib/format";
 import { requireUser } from "@/lib/session";
 
 export const metadata = { title: "Companies" };
 
-export default async function Companies() {
+export default async function Companies({ searchParams }: PageProps<"/companies">) {
   await requireUser();
-  const rows = await db.select({
+  const a = await searchParams;
+  const arg = (k: string) => (typeof a[k] === "string" ? (a[k] as string) : "");
+  const all = await db.select({
     co: companies, people: countDistinct(contacts.id), apps: countDistinct(applications.id),
   }).from(companies)
     .leftJoin(contacts, eq(contacts.companyId, companies.id))
     .leftJoin(applications, eq(applications.companyId, companies.id)).groupBy(companies.id)
     .orderBy(asc(companies.priority), asc(companies.name));
-  const unused = rows.filter((r) => !r.people && !r.apps).length;
+  const unused = all.filter((r) => !r.people && !r.apps).length;
+  // ponytail: filters run in memory; a few hundred companies at most. Move to SQL if that changes.
+  const q = arg("q").trim().toLowerCase();
+  const rows = all.filter(({ co, people }) => (!q || `${co.name} ${co.domain}`.toLowerCase().includes(q))
+    && (!arg("scale") || (arg("scale") === "none" ? !co.scale : co.scale === arg("scale")))
+    && (!arg("priority") || co.priority === Number(arg("priority")))
+    && (!arg("people") || (arg("people") === "some" ? people > 0 : people === 0))
+    && (!arg("format") || (arg("format") === "set" ? !!co.emailFormat : !co.emailFormat)));
+  const filtered = ["q", "scale", "priority", "people", "format"].some((k) => arg(k));
 
   return (
     <>
       <div className="page-head">
-        <div><h1>Companies</h1><p className="sub">Sorted by priority. Notes and news here feed into every email.</p></div>
+        <div><h1>Companies</h1><p className="sub">{filtered ? `${rows.length} of ${plural(all.length, "company", "companies")}` : "Sorted by priority. Notes and news here feed into every email."}</p></div>
         <form action={addCompany} className="row">
           <Link className="btn" href="/applications">Applications</Link>
           <input name="name" required placeholder="Company name" aria-label="Company name" style={{ width: 200 }} />
           <button className="btn btn-primary">Add company</button>
         </form>
       </div>
+      <form className="toolbar" role="search">
+        <input type="search" name="q" defaultValue={arg("q")} placeholder="Search company or domain" aria-label="Search companies" />
+        <AutoSelect name="scale" defaultValue={arg("scale")} aria-label="Firm tier">
+          <option value="">Any firm tier</option><option value="none">No tier yet</option>
+          {Object.entries(SCALES).map(([g, vs]) => <optgroup key={g} label={g}>{vs.map((v) => <option key={v} value={v}>{v}</option>)}</optgroup>)}
+        </AutoSelect>
+        <AutoSelect name="priority" defaultValue={arg("priority")} aria-label="Priority">
+          <option value="">Any priority</option><option value="1">P1 · top target</option><option value="2">P2</option><option value="3">P3 · maybe</option>
+        </AutoSelect>
+        <AutoSelect name="people" defaultValue={arg("people")} aria-label="People">
+          <option value="">Any people</option><option value="some">Has contacts</option><option value="none">No contacts yet</option>
+        </AutoSelect>
+        <AutoSelect name="format" defaultValue={arg("format")} aria-label="Email format">
+          <option value="">Any email format</option><option value="set">Format saved</option><option value="unset">No saved format</option>
+        </AutoSelect>
+        {filtered && <Link className="btn btn-ghost" href="/companies">Clear</Link>}
+      </form>
       <div className="card">
         {rows.length ? (
           <div className="table-wrap">
@@ -56,7 +83,7 @@ export default async function Companies() {
               </tbody>
             </table>
           </div>
-        ) : <p className="empty">No companies yet. Add one above, or they appear as you save contacts.</p>}
+        ) : <p className="empty">{filtered ? "No companies match these filters." : "No companies yet. Add one above, or they appear as you save contacts."}</p>}
       </div>
     </>
   );

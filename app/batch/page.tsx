@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { asc } from "drizzle-orm";
 import { db } from "@/db";
-import { companies, emailTemplates } from "@/db/schema";
-import { ContactFilters } from "@/components/filters";
+import { emailTemplates } from "@/db/schema";
+import { ContactFilters, contactFilter } from "@/components/filters";
 import { listContacts } from "@/lib/data";
 import { niceDate } from "@/lib/format";
 import { JOB_TITLES, listJobs } from "@/lib/jobs";
@@ -15,9 +15,8 @@ export default async function Batch({ searchParams }: PageProps<"/batch">) {
   await requireUser();
   const a = await searchParams;
   const arg = (k: string) => (typeof a[k] === "string" ? (a[k] as string) : "");
-  const [people, cos, tpls, recent] = await Promise.all([
-    listContacts({ q: arg("q"), status: arg("status"), type: arg("type"), source: arg("source"), companyId: Number(arg("companyId")) || undefined }),
-    db.select({ id: companies.id, name: companies.name }).from(companies).orderBy(asc(companies.name)),
+  const [people, tpls, recent] = await Promise.all([
+    listContacts(contactFilter(arg)),
     db.select().from(emailTemplates).orderBy(asc(emailTemplates.kind), asc(emailTemplates.name)),
     listJobs(),
   ]);
@@ -29,7 +28,7 @@ export default async function Batch({ searchParams }: PageProps<"/batch">) {
       </div>
 
       <div className="stack">
-        <ContactFilters arg={arg} companies={cos} clearHref="/batch" />
+        <ContactFilters arg={arg} clearHref="/batch" />
 
         <BatchForm templates={tpls} people={people.map((c) => ({
           id: c.id, name: c.name, company: c.company, status: c.status, title: c.title, hasEmail: !!c.email, hasType: !!c.type,

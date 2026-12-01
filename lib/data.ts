@@ -140,7 +140,15 @@ export async function getContact(id: number) {
 }
 
 /** Type filter: a TYPES value, or "none" for contacts with no type yet. */
-export async function listContacts(f: { status?: string; companyId?: number; source?: string; q?: string; type?: string } = {}) {
+export type ContactFilter = {
+  status?: string; companyId?: number; source?: string; q?: string; type?: string;
+  scale?: string; rank?: string; school?: string; connected?: string; followup?: string;
+};
+
+/** "Managing Director, Head of Tech" → "Managing Director", the same rank the graph groups by. */
+const rankOf = sql`lower(trim(split_part(${contacts.title}, ',', 1)))`;
+
+export async function listContacts(f: ContactFilter = {}) {
   const where: SQL[] = [];
   const q = f.q?.trim();
   if (q) where.push(or(ilike(contacts.name, `%${q}%`), ilike(contacts.title, `%${q}%`), ilike(companies.name, `%${q}%`))!);
@@ -149,6 +157,14 @@ export async function listContacts(f: { status?: string; companyId?: number; sou
   if (f.source && (SOURCES as readonly string[]).includes(f.source)) where.push(eq(contacts.source, f.source as Source));
   if (f.type === "none") where.push(eq(contacts.type, ""));
   else if (f.type && (TYPES as readonly string[]).includes(f.type)) where.push(eq(contacts.type, f.type));
+  if (f.scale === "none") where.push(sql`coalesce(${companies.scale}, '') = ''`);
+  else if (f.scale) where.push(eq(companies.scale, f.scale));
+  if (f.rank) where.push(sql`${rankOf} = lower(${f.rank})`);
+  if (f.school) where.push(sql`lower(trim(${contacts.school})) = lower(${f.school})`);
+  // "How connected" holds several values ("Waterloo alum, Korean"); match any one of them.
+  if (f.connected) where.push(sql`exists (select 1 from unnest(regexp_split_to_array(${contacts.howConnected}, '[,;]')) p where lower(trim(p)) = lower(${f.connected}))`);
+  if (f.followup === "due") where.push(and(eq(contacts.status, "sent"), sql`${contacts.nextFollowupDate} <= ${today()}::date`)!);
+  if (f.followup === "never") where.push(sql`not exists (select 1 from ${messages} where ${messages.contactId} = ${contacts.id} and ${messages.sentAt} is not null)`);
   const rows = await db.select({ c: contacts, company: companies.name }).from(contacts)
     .leftJoin(companies, eq(companies.id, contacts.companyId)).where(and(...where))
     .orderBy(desc(contacts.createdAt), desc(contacts.id));
@@ -163,6 +179,25 @@ export async function companyEmailFormat(companyId: number): Promise<{ format: s
     .where(and(eq(contacts.companyId, companyId), sql`${contacts.email} <> ''`));
   const d = detectEmailFormat(people);
   return d && { format: d.format, detected: d.count };
+}
+
+/** Dropdown values for the contact filter bar: what's actually in the data, deduped ignoring case. */
+export async function contactFilterOptions() {
+  const [rows, cos] = await Promise.all([
+    db.select({ school: contacts.school, title: contacts.title, connected: contacts.howConnected }).from(contacts).orderBy(contacts.id),
+    db.select({ id: companies.id, name: companies.name }).from(companies).orderBy(companies.name),
+  ]);
+  const distinct = (vs: string[]) => {
+    const seen = new Map<string, string>(); // first spelling wins, like the graph
+    for (const v of vs.map((x) => x.trim()).filter(Boolean)) if (!seen.has(v.toLowerCase())) seen.set(v.toLowerCase(), v);
+    return [...seen.values()].sort((a, b) => a.localeCompare(b));
+  };
+  return {
+    companies: cos,
+    schools: distinct(rows.map((r) => r.school)),
+    ranks: distinct(rows.map((r) => r.title.split(",")[0])),
+    connected: distinct(rows.flatMap((r) => r.connected.split(/[,;]/))),
+  };
 }
 
 export async function getProfile(): Promise<Profile> {

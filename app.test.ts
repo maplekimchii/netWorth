@@ -244,6 +244,25 @@ describe("data rules", () => {
     expect(await names("")).toEqual(["Ann Lee", "Jane Doe"]);
   });
 
+  it("filters by firm tier, title rank, school, how connected, and follow-up, ignoring case", async () => {
+    const jane = (await data.addContact("Jane Doe", "paste", "RBC", { title: "Managing Director, Head of Tech", school: "Waterloo", howConnected: "Waterloo alum; Korean" }))!;
+    await data.addContact("Ann Lee", "paste", "Figma", { title: "managing director", school: "waterloo ", howConnected: "KFIN" });
+    await data.addContact("Bo Wu", "paste", "Figma", { title: "Analyst" });
+    await db.update(schema.companies).set({ scale: "Big 6 (Canada)" }).where(sql`name = 'RBC'`);
+    const names = async (f: data.ContactFilter) => (await data.listContacts(f)).map((r) => r.name).sort();
+    expect(await names({ scale: "Big 6 (Canada)" })).toEqual(["Jane Doe"]);
+    expect(await names({ scale: "none" })).toEqual(["Ann Lee", "Bo Wu"]);
+    expect(await names({ rank: "Managing Director" })).toEqual(["Ann Lee", "Jane Doe"]);
+    expect(await names({ school: "Waterloo" })).toEqual(["Ann Lee", "Jane Doe"]);
+    expect(await names({ connected: "korean" })).toEqual(["Jane Doe"]);
+    expect(await names({ connected: "Waterloo" })).toEqual([]);
+    await data.markSent(await data.recordDraft(jane, "initial", "Hi", "Body"), new Date("2020-01-01T12:00:00Z"));
+    expect(await names({ followup: "due" })).toEqual(["Jane Doe"]);
+    expect(await names({ followup: "never" })).toEqual(["Ann Lee", "Bo Wu"]);
+    const o = await data.contactFilterOptions();
+    expect([o.ranks, o.schools, o.connected]).toEqual([["Analyst", "Managing Director"], ["Waterloo"], ["KFIN", "Korean", "Waterloo alum"]]);
+  });
+
   it("stores graph fields, with a blank grad year as null", async () => {
     const id = (await data.addContact("Jane Doe", "paste", "Stripe", { school: "Waterloo", gradYear: "2024", team: "Payments" }))!;
     expect((await data.getContact(id))!).toMatchObject({ school: "Waterloo", gradYear: 2024, team: "Payments" });
