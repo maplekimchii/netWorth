@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { AutoSelect } from "@/components/client";
-import { contactFilterOptions, SOURCES, STATUSES, type ContactFilter } from "@/lib/data";
+import { contactFilterOptions, contactSuggestions, SOURCES, STATUSES, type ContactFilter } from "@/lib/data";
 import { label, SCALES, TYPES } from "@/lib/format";
 
 export const FILTER_KEYS = ["q", "status", "type", "companyId", "scale", "rank", "school", "connected", "followup", "source"] as const;
@@ -41,4 +41,12 @@ export async function ContactFilters({ arg, clearHref }: { arg: (k: string) => s
       </div>
     </form>
   );
+}
+
+/** Datalists behind the contact form's text fields (ContactFormFields points each input at one). Render once per page. */
+export async function ContactSuggestions() {
+  const s = await contactSuggestions();
+  return Object.entries(s).map(([k, vs]) => (
+    <datalist key={k} id={`suggest-${k}`}>{vs.map((v) => <option key={v} value={v} />)}</datalist>
+  ));
 }

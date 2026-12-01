@@ -2,6 +2,7 @@ import Link from "next/link";
 import { asc, countDistinct, eq } from "drizzle-orm";
 import { addCompany, deleteCompanies } from "@/app/actions";
 import { AutoSelect, ConfirmButton } from "@/components/client";
+import { CompanyFormFields } from "@/components/ui";
 import { db } from "@/db";
 import { applications, companies, contacts } from "@/db/schema";
 import { niceDate, plural, SCALES } from "@/lib/format";
@@ -33,12 +34,22 @@ export default async function Companies({ searchParams }: PageProps<"/companies"
     <>
       <div className="page-head">
         <div><h1>Companies</h1><p className="sub">{filtered ? `${rows.length} of ${plural(all.length, "company", "companies")}` : "Sorted by priority. Notes and news here feed into every email."}</p></div>
-        <form key={arg("flash")} action={addCompany} className="row">
-          <Link className="btn" href="/applications">Applications</Link>
-          <input name="name" required placeholder="Company name" aria-label="Company name" style={{ width: 200 }} autoFocus={!!arg("add")} />
-          <button className="btn btn-primary">Add company</button>
-        </form>
+        <Link className="btn" href="/applications">Applications</Link>
       </div>
+      <details className="add-form" open={!!arg("add")}>
+        <summary className="btn btn-primary">Add company</summary>
+        <section className="card">
+          {/* Keyed on the flash so each save remounts with fresh fields and focus back on Name. */}
+          <form key={arg("flash")} action={addCompany} className="card-body">
+            <label className="field"><span>Name</span><input name="name" required autoFocus={!!arg("add")} /></label>
+            <CompanyFormFields />
+            <div className="form-actions">
+              <button className="btn btn-primary">Save and add another</button>
+              <button className="btn" name="next" value="open">Save and open</button>
+            </div>
+          </form>
+        </section>
+      </details>
       <form className="filters" role="search">
         <input type="search" name="q" defaultValue={arg("q")} placeholder="Search company or domain" aria-label="Search companies" />
         <div className="chips">

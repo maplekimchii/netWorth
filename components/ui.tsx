@@ -1,6 +1,6 @@
 import { setStatus, snoozeFollowup } from "@/app/actions";
 import type { getContact } from "@/lib/data";
-import { label, safeUrl, TYPES } from "@/lib/format";
+import { label, safeUrl, SCALES, TYPES } from "@/lib/format";
 
 /** Read-only contact facts. Shared by the Contact and Drafts pages. */
 export function ContactDetails({ c }: { c: NonNullable<Awaited<ReturnType<typeof getContact>>> }) {
@@ -70,28 +70,51 @@ export function ContactFormFields({ v = {}, notes = false, focus = false }: { v?
   return (
     <div className="form-grid">
       <label className="field"><span>Name</span><input name="name" defaultValue={d("name")} required autoFocus={focus} /></label>
-      <label className="field"><span>Company</span><input name="company" defaultValue={d("company")} /></label>
-      <label className="field"><span>Title</span><input name="title" defaultValue={d("title")} /></label>
+      <label className="field"><span>Company</span><input name="company" list="suggest-company" autoComplete="off" defaultValue={d("company")} /></label>
+      <label className="field"><span>Title</span><input name="title" list="suggest-title" autoComplete="off" defaultValue={d("title")} /></label>
       <label className="field"><span>Type <span className="hint">their line of work</span></span>
         <Choice name="type" value={d("type")} groups={{ "": TYPES }} /></label>
-      <label className="field"><span>Team <span className="hint">group or desk, e.g. TMT, Rates</span></span><input name="team" defaultValue={d("team")} /></label>
+      <label className="field"><span>Team <span className="hint">group or desk, e.g. TMT, Rates</span></span><input name="team" list="suggest-team" autoComplete="off" defaultValue={d("team")} /></label>
       <label className="field"><span>Gender <span className="hint">sets Mr./Ms. for VPs and above</span></span>
         <select name="gender" defaultValue={d("gender")}>
           <option value="">Not set</option><option value="woman">Woman (Ms.)</option>
           <option value="man">Man (Mr.)</option><option value="nonbinary">Non-binary (full name)</option>
         </select></label>
-      <label className="field"><span>Location</span><input name="location" defaultValue={d("location")} placeholder="e.g. Toronto" /></label>
+      <label className="field"><span>Location</span><input name="location" list="suggest-location" autoComplete="off" defaultValue={d("location")} placeholder="e.g. Toronto" /></label>
       <label className="field"><span>Email</span><input name="email" type="email" defaultValue={d("email")} /></label>
       <label className="field"><span>LinkedIn URL</span><input name="linkedinUrl" defaultValue={d("linkedinUrl")} /></label>
-      <label className="field"><span>School</span><input name="school" defaultValue={d("school")} /></label>
-      <label className="field"><span>Program</span><input name="program" defaultValue={d("program")} /></label>
+      <label className="field"><span>School</span><input name="school" list="suggest-school" autoComplete="off" defaultValue={d("school")} /></label>
+      <label className="field"><span>Program</span><input name="program" list="suggest-program" autoComplete="off" defaultValue={d("program")} /></label>
       <label className="field"><span>Grad year</span><input name="gradYear" inputMode="numeric" defaultValue={d("gradYear")} /></label>
-      <label className="field"><span>How connected</span><input name="howConnected" defaultValue={d("howConnected")} placeholder="e.g. Waterloo alum, Korean" /></label>
+      <label className="field"><span>How connected</span><input name="howConnected" list="suggest-howConnected" autoComplete="off" defaultValue={d("howConnected")} placeholder="e.g. Waterloo alum, Korean" /></label>
       {notes && <label className="field full"><span>Notes</span><textarea name="notes" rows={3} defaultValue={d("notes")} /></label>}
       {v.attributes && (
         <label className="field full"><span>Custom fields <span className="hint">one per line, like city: Toronto; usable as graph levels</span></span>
           <textarea name="attributes" rows={3} defaultValue={Object.entries(v.attributes).map(([k, x]) => `${k}: ${x}`).join("\n")} /></label>
       )}
     </div>
+  );
+}
+
+/** Shared by Add company and the company page. */
+export function CompanyFormFields({ v = {}, formatHint }: {
+  v?: { notes?: string; emailFormat?: string; domain?: string; scale?: string; priority?: number }; formatHint?: string;
+}) {
+  return (
+    <>
+      <label className="field"><span>Notes</span>
+        <textarea name="notes" rows={4} defaultValue={v.notes} placeholder="What draws you here: the group, deal flow, culture, a recent deal…" /></label>
+      <div className="form-grid">
+        <label className="field full">
+          <span>Email format <span className="hint">{formatHint ?? "{first}, {last}, {f} = first initial, {l} = last initial. Batch AI uses it to fill in emails."}</span></span>
+          <input name="emailFormat" defaultValue={v.emailFormat} placeholder="{first}.{last}@rbc.com" /></label>
+        <label className="field"><span>Website domain</span><input name="domain" defaultValue={v.domain} placeholder="rbccm.com" /></label>
+        <label className="field"><span>Scale</span><Choice name="scale" value={v.scale ?? ""} groups={SCALES} /></label>
+        <label className="field"><span>Priority</span>
+          <select name="priority" defaultValue={v.priority ?? 2}>
+            <option value={1}>P1 · top target</option><option value={2}>P2</option><option value={3}>P3 · maybe</option>
+          </select></label>
+      </div>
+    </>
   );
 }

@@ -182,16 +182,34 @@ export async function companyEmailFormat(companyId: number): Promise<{ format: s
 }
 
 /** Dropdown values for the contact filter bar: what's actually in the data, deduped ignoring case. */
+/** Unique non-empty values, case-insensitively; the first spelling wins, like the graph. */
+function distinct(vs: string[]) {
+  const seen = new Map<string, string>();
+  for (const v of vs.map((x) => x.trim()).filter(Boolean)) if (!seen.has(v.toLowerCase())) seen.set(v.toLowerCase(), v);
+  return [...seen.values()].sort((a, b) => a.localeCompare(b));
+}
+
+export const SUGGEST_FIELDS = ["company", "title", "team", "location", "school", "program", "howConnected"] as const;
+
+/** Values already used in each groupable field, for autocomplete on contact forms. */
+export async function contactSuggestions(): Promise<Record<(typeof SUGGEST_FIELDS)[number], string[]>> {
+  const [rows, cos] = await Promise.all([
+    db.select({ title: contacts.title, team: contacts.team, location: contacts.location, school: contacts.school,
+      program: contacts.program, howConnected: contacts.howConnected }).from(contacts).orderBy(contacts.id),
+    db.select({ name: companies.name }).from(companies),
+  ]);
+  const col = (k: Exclude<(typeof SUGGEST_FIELDS)[number], "company">) => distinct(rows.map((r) => r[k]));
+  return {
+    company: distinct(cos.map((c) => c.name)), title: col("title"), team: col("team"), location: col("location"),
+    school: col("school"), program: col("program"), howConnected: distinct(rows.flatMap((r) => r.howConnected.split(/[,;]/))),
+  };
+}
+
 export async function contactFilterOptions() {
   const [rows, cos] = await Promise.all([
     db.select({ school: contacts.school, title: contacts.title, connected: contacts.howConnected }).from(contacts).orderBy(contacts.id),
     db.select({ id: companies.id, name: companies.name }).from(companies).orderBy(companies.name),
   ]);
-  const distinct = (vs: string[]) => {
-    const seen = new Map<string, string>(); // first spelling wins, like the graph
-    for (const v of vs.map((x) => x.trim()).filter(Boolean)) if (!seen.has(v.toLowerCase())) seen.set(v.toLowerCase(), v);
-    return [...seen.values()].sort((a, b) => a.localeCompare(b));
-  };
   return {
     companies: cos,
     schools: distinct(rows.map((r) => r.school)),

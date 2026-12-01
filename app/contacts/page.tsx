@@ -2,7 +2,7 @@ import Link from "next/link";
 import { addContact, deleteContacts, setStatus } from "@/app/actions";
 import { ConfirmButton, StatusSelect } from "@/components/client";
 import { ContactFormFields } from "@/components/ui";
-import { ContactFilters, contactFilter, FILTER_KEYS } from "@/components/filters";
+import { ContactFilters, contactFilter, ContactSuggestions, FILTER_KEYS } from "@/components/filters";
 import { listContacts, STATUSES } from "@/lib/data";
 import { label, niceDate, plural, today } from "@/lib/format";
 import { requireUser } from "@/lib/session";
@@ -30,6 +30,7 @@ export default async function Contacts({ searchParams }: PageProps<"/contacts">)
           <form key={arg("flash")} action={addContact} className="card-body">
             <input type="hidden" name="source" value="paste" />
             <ContactFormFields v={{ company: arg("company") }} focus={!!arg("add")} />
+            <ContactSuggestions />
             <div className="form-actions">
               <button className="btn btn-primary">Save and add another</button>
               <button className="btn" name="next" value="open">Save and open</button>

@@ -1,6 +1,6 @@
 "use server";
 // Every form in the app posts to one of these. Each checks the session first.
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import OpenAI from "openai";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
@@ -184,10 +184,23 @@ export async function markReplied(messageId: number) {
 
 // --- companies ---
 
+/** The editable company fields; sends `back` with an error when the email format is malformed. */
+function companyFields(fd: FormData, back: string) {
+  const emailFormat = s(fd, "emailFormat").toLowerCase();
+  if (emailFormat && !validEmailFormat(emailFormat)) go(back, "Email format needs {first} or {last} and a domain, e.g. {first}.{last}@rbc.com.");
+  return { domain: s(fd, "domain"), scale: s(fd, "scale"), emailFormat, priority: optInt(s(fd, "priority")) ?? 2, notes: s(fd, "notes") };
+}
+
 export async function addCompany(fd: FormData) {
   await requireUser();
+  const fields = companyFields(fd, "/companies?add=1");
+  const [dup] = await db.select({ name: companies.name }).from(companies).where(sql`lower(${companies.name}) = lower(${s(fd, "name")})`);
+  if (dup) go("/companies?add=1", `${dup.name} is already saved.`);
   const id = await data.getOrCreateCompany(s(fd, "name"));
-  go("/companies?add=1", id ? `Added ${s(fd, "name")}.` : undefined);
+  if (!id) go("/companies?add=1", "Enter a company name.");
+  await db.update(companies).set(fields).where(eq(companies.id, id));
+  if (s(fd, "next") === "open") go(`/companies/${id}`);
+  go("/companies?add=1", `Added ${s(fd, "name")}.`);
 }
 
 export async function deleteCompanies(fd: FormData) {
@@ -206,11 +219,7 @@ export async function deleteCompanies(fd: FormData) {
 
 export async function updateCompany(id: number, fd: FormData) {
   await requireUser();
-  const format = s(fd, "emailFormat").toLowerCase();
-  if (format && !validEmailFormat(format)) go(`/companies/${id}`, "Email format needs {first} or {last} and a domain, e.g. {first}.{last}@rbc.com.");
-  await db.update(companies).set({
-    domain: s(fd, "domain"), scale: s(fd, "scale"), emailFormat: format, priority: optInt(s(fd, "priority")) ?? 2, notes: s(fd, "notes"),
-  }).where(eq(companies.id, id));
+  await db.update(companies).set(companyFields(fd, `/companies/${id}`)).where(eq(companies.id, id));
   go(`/companies/${id}`, "Saved.");
 }
 

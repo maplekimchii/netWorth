@@ -4,6 +4,7 @@ import { asc, eq } from "drizzle-orm";
 import { markReplied, setStatus, updateContact } from "@/app/actions";
 import { StatusSelect } from "@/components/client";
 import { DraftControls } from "@/components/drafts";
+import { ContactSuggestions } from "@/components/filters";
 import { ContactDetails, ContactFormFields } from "@/components/ui";
 import { db } from "@/db";
 import { emailTemplates, messages } from "@/db/schema";
@@ -86,6 +87,7 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
                 <summary className="btn btn-sm">Edit details</summary>
                 <form action={updateContact.bind(null, id)} className="stack" style={{ gap: 10, marginTop: 12 }}>
                   <ContactFormFields v={c} notes />
+                  <ContactSuggestions />
                   <div className="row" style={{ justifyContent: "flex-end" }}><button className="btn btn-primary">Save</button></div>
                 </form>
               </details>

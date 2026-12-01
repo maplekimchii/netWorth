@@ -1,3 +1,4 @@
+import { ContactSuggestions } from "@/components/filters";
 import { FIELDS } from "@/lib/importers";
 import { requireUser } from "@/lib/session";
 import { FindClient } from "./find-client";
@@ -15,6 +16,7 @@ export default async function AddPeople() {
       </div>
       <div className="stack">
         <FindClient />
+        <ContactSuggestions />
         <ImportClient fields={FIELDS} />
       </div>
     </div>
