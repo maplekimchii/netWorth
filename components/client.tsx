@@ -1,6 +1,8 @@
 "use client";
+import { Trash2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { composeUrl, label as pretty, safeUrl } from "@/lib/format";
 
@@ -91,5 +93,38 @@ export function OpenInLinkedin({ url, name, body, primary }: { url: string; name
       title="Message is copied: paste it into LinkedIn with Cmd/Ctrl+V" onClick={() => void navigator.clipboard.writeText(body)}>
       Send on LinkedIn (paste message)
     </a>
+  );
+}
+
+/** Inbox-style bulk bar for the Drafts list: select-all box, count, and actions that apply to ticked rows.
+ * Row checkboxes live in the list and join this form with form="bulk". */
+export function BulkBar({ action, view, actions }: {
+  action: (fd: FormData) => Promise<void>; view: string;
+  actions: { op: string; label: string; confirm?: string }[];
+}) {
+  const [n, setN] = useState(0);
+  const [total, setTotal] = useState(0);
+  const boxes = () => [...document.querySelectorAll<HTMLInputElement>('input[form="bulk"][name="id"]')];
+  useEffect(() => {
+    const count = () => { const b = boxes(); setN(b.filter((x) => x.checked).length); setTotal(b.length); };
+    count();
+    document.addEventListener("change", count);
+    return () => document.removeEventListener("change", count);
+  }, []);
+  const all = (on: boolean) => { boxes().forEach((b) => { b.checked = on; }); setN(on ? total : 0); };
+  return (
+    <form id="bulk" action={action} className="bulk-bar">
+      <input type="hidden" name="view" value={view} />
+      <input type="checkbox" aria-label="Select all" checked={total > 0 && n === total}
+        ref={(el) => { if (el) el.indeterminate = n > 0 && n < total; }} onChange={(e) => all(e.target.checked)} />
+      <span className="muted small">{n || ""}</span>
+      <span className="spacer" />
+      {actions.map((a) => (
+        <button key={a.op} name="op" value={a.op} className={`btn btn-sm${a.op === "delete" ? " btn-ghost" : ""}`} disabled={!n}
+          aria-label={a.label} title={a.label}
+          onClick={(e) => { if (a.confirm && !window.confirm(a.confirm.replace("N", String(n)))) e.preventDefault(); }}>
+          {a.op === "delete" ? <Trash2 size={14} aria-hidden /> : a.label}</button>
+      ))}
+    </form>
   );
 }

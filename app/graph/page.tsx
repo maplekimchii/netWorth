@@ -32,16 +32,16 @@ export default async function Graph({ searchParams }: PageProps<"/graph">) {
       </div>
       <div className="stack">
         <section className="card">
-          <div className="card-body stack" style={{ gap: 12 }}>
+          <div className="card-body stack" style={{ gap: 10 }}>
             <LevelEditor levels={levels} attributeKeys={attributeKeys} />
             {views.length > 0 && (
-              <div className="row small">
-                <span className="muted">Saved views:</span>
+              <div className="chips">
+                <span className="muted small">Saved views</span>
                 {views.map((v) => (
-                  <span key={v.id} className="row" style={{ gap: 2 }}>
-                    <Link className={`pill ${view?.id === v.id ? "s-sent" : ""}`} href={`/graph?view=${v.id}`}>{v.name}</Link>
+                  <span key={v.id} className={`chip${view?.id === v.id ? " on" : ""}`}>
+                    <Link href={`/graph?view=${v.id}`} style={{ color: "inherit" }}>{v.name}</Link>
                     <form className="inline" action={deleteGraphView.bind(null, v.id)}>
-                      <button className="btn btn-sm btn-ghost" aria-label={`Delete view ${v.name}`} title="Delete view">×</button>
+                      <button className="x" aria-label={`Delete view ${v.name}`} title="Delete view">×</button>
                     </form>
                   </span>
                 ))}

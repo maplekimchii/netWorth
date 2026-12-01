@@ -1,5 +1,6 @@
 "use client";
 import { hierarchy, tree as treeLayout, type HierarchyPointNode } from "d3-hierarchy";
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
@@ -21,35 +22,40 @@ export function LevelEditor({ levels, attributeKeys }: { levels: string[]; attri
   const changed = draft.join(",") !== levels.join(",");
 
   return (
-    <div className="stack" style={{ gap: 10 }}>
-      <div className="row" style={{ flexWrap: "wrap" }}>
-        <span className="muted small">Me →</span>
+    <div className="graph-bar">
+      <div className="chips">
+        <span className="muted small">Group by</span>
         {draft.map((l, i) => (
-          <span key={l} className="pill row" style={{ gap: 4, cursor: "grab" }} draggable
-            onDragStart={() => { dragFrom.current = i; }} onDragOver={(e) => e.preventDefault()}
-            onDrop={() => { if (dragFrom.current !== null) move(dragFrom.current, i); dragFrom.current = null; }}>
-            <button type="button" className="btn btn-sm btn-ghost" aria-label={`Move ${levelLabel(l)} earlier`} onClick={() => move(i, i - 1)} disabled={i === 0}>‹</button>
-            {levelLabel(l)}
-            <button type="button" className="btn btn-sm btn-ghost" aria-label={`Move ${levelLabel(l)} later`} onClick={() => move(i, i + 1)} disabled={i === draft.length - 1}>›</button>
-            <button type="button" className="btn btn-sm btn-ghost" aria-label={`Remove ${levelLabel(l)}`} onClick={() => setDraft((d) => d.filter((x) => x !== l))} disabled={draft.length === 1}>×</button>
+          <span key={l} className="row" style={{ gap: 6 }}>
+            {i > 0 && <ChevronRight size={14} className="sep" aria-hidden />}
+            <span className="chip" draggable title="Drag to reorder"
+              onDragStart={() => { dragFrom.current = i; }} onDragOver={(e) => e.preventDefault()}
+              onDrop={() => { if (dragFrom.current !== null) move(dragFrom.current, i); dragFrom.current = null; }}>
+              {/* Arrows show on hover or keyboard focus, for reordering without drag. */}
+              <button type="button" className="x reveal" aria-label={`Move ${levelLabel(l)} earlier`} onClick={() => move(i, i - 1)} disabled={i === 0}>‹</button>
+              <span style={{ cursor: "grab" }}>{levelLabel(l)}</span>
+              <button type="button" className="x reveal" aria-label={`Move ${levelLabel(l)} later`} onClick={() => move(i, i + 1)} disabled={i === draft.length - 1}>›</button>
+              <button type="button" className="x" aria-label={`Remove ${levelLabel(l)}`} onClick={() => setDraft((d) => d.filter((x) => x !== l))} disabled={draft.length === 1}>×</button>
+            </span>
           </span>
         ))}
-        <span className="muted small">→ people</span>
         {options.length > 0 && (
-          <select aria-label="Add a level" value="" onChange={(e) => setDraft((d) => [...d, e.target.value])} style={{ width: "auto", height: 28 }}>
+          <select aria-label="Add a level" className="chip" value="" onChange={(e) => setDraft((d) => [...d, e.target.value])}>
             <option value="">+ Add level</option>
             {options.map((o) => <option key={o} value={o}>{levelLabel(o)}</option>)}
           </select>
         )}
+        {changed && <>
+          <button type="button" className="btn btn-sm btn-primary" onClick={() => router.push(`/graph?levels=${encodeURIComponent(draft.join(","))}`)}>Apply</button>
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => setDraft(levels)}>Reset</button>
+        </>}
       </div>
-      <div className="row">
-        <button type="button" className="btn btn-sm btn-primary" disabled={!changed}
-          onClick={() => router.push(`/graph?levels=${encodeURIComponent(draft.join(","))}`)}>Apply</button>
+      {!changed && (
         <form action={saveGraphView.bind(null, levels)} className="row">
-          <input name="name" placeholder="View name" aria-label="View name" style={{ width: 160, height: 28 }} />
-          <button className="btn btn-sm" disabled={changed} title={changed ? "Apply first, then save" : undefined}>Save view</button>
+          <input name="name" required placeholder="Name this view" aria-label="View name" style={{ width: 150, height: 26 }} />
+          <button className="btn btn-sm">Save view</button>
         </form>
-      </div>
+      )}
     </div>
   );
 }

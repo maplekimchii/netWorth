@@ -236,10 +236,25 @@ input[type="file"] { height: auto; padding: 6px; }
 .toolbar { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
 .toolbar input[type="search"] { flex: 1 1 220px; width: auto; }
 .toolbar select { width: auto; height: 30px; }
-.more-filters > summary { list-style: none; }
-.more-filters > summary::-webkit-details-marker { display: none; }
-.more-filters[open] { flex-basis: 100%; order: 1; }
-.more-filters > .toolbar { margin: 8px 0 0; }
+/* Filter bar: search, then a row of chips. A chip is a small select (or span) that reads like a button. */
+.filters { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 4px; width: auto; height: 26px; padding: 0 24px 0 9px;
+  border: 1px dashed var(--line); border-radius: var(--radius-sm); background-color: transparent;
+  color: var(--muted); font-size: 12px; font-weight: 500; white-space: nowrap;
+}
+span.chip { padding-right: 4px; border-style: solid; background: var(--surface); color: var(--fg); }
+.chip:hover { border-color: color-mix(in srgb, var(--line) 40%, var(--muted)); color: var(--fg); }
+.chip.on { border-style: solid; border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background-color: var(--accent-soft); color: var(--accent-fg); }
+.chip .x { display: inline-grid; place-items: center; width: 18px; height: 18px; border: 0; border-radius: 4px; background: none; color: var(--faint); cursor: pointer; padding: 0; font: inherit; }
+.chip .x:hover { background: var(--hover); color: var(--fg); }
+.chip .x:disabled { visibility: hidden; }
+.chips .sep { color: var(--faint); }
+.graph-bar .chip > span { display: inline-block; }
+.graph-bar .chip > span::first-letter { text-transform: uppercase; }
+.chip .reveal { display: none; }
+.chip:hover .reveal, .chip:focus-within .reveal { display: inline-grid; }
+.graph-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 @container (max-width: 560px) { .form-grid { grid-template-columns: minmax(0, 1fr); } }
 
 /* A <select> that looks like a status pill */
@@ -288,7 +303,7 @@ details.edit[open] + .kv { display: none; }
 .add-form > summary { list-style: none; width: max-content; }
 .add-form > summary::-webkit-details-marker { display: none; }
 .add-form[open] > summary { margin-bottom: 12px; }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .prose-news { white-space: pre-wrap; line-height: 1.6; }
 
 /* ---------- Drafts: list | email | person ---------- */
@@ -313,6 +328,8 @@ details.edit[open] + .kv { display: none; }
 }
 
 .tabs { gap: 2px; margin-bottom: 16px; }
+.bulk-bar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 40px; padding: 6px 14px; background: var(--surface); border-bottom: 1px solid var(--line-soft); }
+.bulk-bar .btn { height: 24px; padding: 0 8px; }
 .tabs .btn[aria-current="page"] { background: var(--active); border-color: transparent; color: var(--fg); }
 .email-sent { padding: 12px 14px; line-height: 1.6; background: var(--bg); border: 1px solid var(--line-soft); border-radius: var(--radius-sm); }
 

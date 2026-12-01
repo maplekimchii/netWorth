@@ -39,22 +39,24 @@ export default async function Companies({ searchParams }: PageProps<"/companies"
           <button className="btn btn-primary">Add company</button>
         </form>
       </div>
-      <form className="toolbar" role="search">
+      <form className="filters" role="search">
         <input type="search" name="q" defaultValue={arg("q")} placeholder="Search company or domain" aria-label="Search companies" />
-        <AutoSelect name="scale" defaultValue={arg("scale")} aria-label="Firm tier">
-          <option value="">Any firm tier</option><option value="none">No tier yet</option>
+        <div className="chips">
+        <AutoSelect name="scale" defaultValue={arg("scale")} className={`chip${arg("scale") ? " on" : ""}`} aria-label="Firm tier">
+          <option value="">Firm tier</option><option value="none">No tier yet</option>
           {Object.entries(SCALES).map(([g, vs]) => <optgroup key={g} label={g}>{vs.map((v) => <option key={v} value={v}>{v}</option>)}</optgroup>)}
         </AutoSelect>
-        <AutoSelect name="priority" defaultValue={arg("priority")} aria-label="Priority">
-          <option value="">Any priority</option><option value="1">P1 · top target</option><option value="2">P2</option><option value="3">P3 · maybe</option>
+        <AutoSelect name="priority" defaultValue={arg("priority")} className={`chip${arg("priority") ? " on" : ""}`} aria-label="Priority">
+          <option value="">Priority</option><option value="1">P1 · top target</option><option value="2">P2</option><option value="3">P3 · maybe</option>
         </AutoSelect>
-        <AutoSelect name="people" defaultValue={arg("people")} aria-label="People">
-          <option value="">Any people</option><option value="some">Has contacts</option><option value="none">No contacts yet</option>
+        <AutoSelect name="people" defaultValue={arg("people")} className={`chip${arg("people") ? " on" : ""}`} aria-label="People">
+          <option value="">People</option><option value="some">Has contacts</option><option value="none">No contacts yet</option>
         </AutoSelect>
-        <AutoSelect name="format" defaultValue={arg("format")} aria-label="Email format">
-          <option value="">Any email format</option><option value="set">Format saved</option><option value="unset">No saved format</option>
+        <AutoSelect name="format" defaultValue={arg("format")} className={`chip${arg("format") ? " on" : ""}`} aria-label="Email format">
+          <option value="">Email format</option><option value="set">Format saved</option><option value="unset">No saved format</option>
         </AutoSelect>
-        {filtered && <Link className="btn btn-ghost" href="/companies">Clear</Link>}
+        {filtered && <Link className="btn btn-sm btn-ghost" href="/companies">Clear</Link>}
+        </div>
       </form>
       <div className="card">
         {rows.length ? (

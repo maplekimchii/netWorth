@@ -139,17 +139,27 @@ export async function setLater(messageId: number, later: boolean) {
   refresh();
 }
 
-export async function deleteDrafts(fd: FormData) {
+const BULK = {
+  delete: { run: data.deleteDraft, done: "Deleted" },
+  later: { run: (id: number) => data.setLater(id, true), done: "Saved for later:" },
+  unlater: { run: (id: number) => data.setLater(id, false), done: "Moved back to Unsent:" },
+  sent: { run: (id: number) => data.markSent(id), done: "Marked sent:" },
+  replied: { run: (id: number) => data.markReplied(id), done: "Marked replied:" },
+  unsend: { run: data.markUnsent, done: "Moved back to drafts:" },
+} as const;
+
+/** Drafts page bulk bar: one action on every ticked message. */
+export async function bulkDrafts(fd: FormData) {
   await requireUser();
-  const view = s(fd, "view") === "later" ? "later" : "unsent";
-  const back = view === "later" ? "/drafts?view=later" : "/drafts";
-  const ids = fd.has("all") ? (await data.listDrafts(view)).map((d) => d.m.id)
-    : fd.getAll("id").map(Number).filter(Number.isInteger);
-  if (!ids.length) go(back, "Tick the drafts to delete first.");
-  // ponytail: one delete per draft so each contact's status resets; batch it if draft counts get large.
-  for (const id of ids) await data.deleteDraft(id);
+  const view = s(fd, "view");
+  const back = view === "later" || view === "sent" ? `/drafts?view=${view}` : "/drafts";
+  const op = BULK[s(fd, "op") as keyof typeof BULK];
+  const ids = fd.getAll("id").map(Number).filter(Number.isInteger);
+  if (!op || !ids.length) go(back, "Tick some messages first.");
+  // ponytail: one call per message so each contact's status and follow-up update; batch it if counts get large.
+  for (const id of ids) await op.run(id);
   refresh();
-  go(back, `Deleted ${plural(ids.length, "draft")}.`);
+  go(back, `${op.done} ${plural(ids.length, view === "sent" ? "message" : "draft")}.`);
 }
 
 export async function markSent(messageId: number, channel?: unknown) { // unknown: a bound form action passes FormData here

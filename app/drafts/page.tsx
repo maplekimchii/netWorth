@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { eq } from "drizzle-orm";
-import { deleteDrafts, markReplied, markUnsent } from "@/app/actions";
-import { ConfirmButton } from "@/components/client";
+import { bulkDrafts, markReplied, markUnsent } from "@/app/actions";
+import { BulkBar } from "@/components/client";
 import { DraftControls } from "@/components/drafts";
 import { ContactDetails, FollowupActions, Pill } from "@/components/ui";
 import { db } from "@/db";
@@ -11,6 +11,14 @@ import { niceDate, plural } from "@/lib/format";
 import { requireUser } from "@/lib/session";
 
 export const metadata = { title: "Drafts" };
+
+const DELETE = { op: "delete", label: "Delete", confirm: "Delete N drafts? This can't be undone." };
+const BULK_ACTIONS: Record<DraftView, { op: string; label: string; confirm?: string }[]> = {
+  unsent: [{ op: "sent", label: "Mark sent" }, { op: "later", label: "Later" }, DELETE],
+  later: [{ op: "unlater", label: "Move to Unsent" }, { op: "sent", label: "Mark sent" }, DELETE],
+  sent: [{ op: "replied", label: "Mark replied" },
+    { op: "unsend", label: "Move to drafts", confirm: "Move N messages back to drafts? Their follow-up dates are cleared." }],
+};
 
 export default async function Drafts({ searchParams }: PageProps<"/drafts">) {
   await requireUser();
@@ -43,18 +51,11 @@ export default async function Drafts({ searchParams }: PageProps<"/drafts">) {
       {sel && c ? (
         <div className="drafts-layout">
           <nav className="card drafts-list" aria-label="Drafts">
-            {!sent && (
-              <form id="bulk" action={deleteDrafts} className="card-body row" style={{ borderBottom: "1px solid var(--line-soft)" }}>
-                <input type="hidden" name="view" value={view} />
-                <ConfirmButton className="btn btn-sm" confirm="Delete the ticked drafts?">Delete selected</ConfirmButton>
-                <ConfirmButton className="btn btn-sm btn-ghost" name="all" value="1"
-                  confirm={`Delete ALL ${view === "later" ? "saved-for-later" : "unsent"} drafts? This can't be undone.`}>Delete all</ConfirmButton>
-              </form>
-            )}
+            <BulkBar key={view} action={bulkDrafts} view={view} actions={BULK_ACTIONS[view]} />
             <ul className="list">
               {drafts.map(({ m, name, company }) => (
                 <li key={m.id} className={m.id === sel.m.id ? "selected" : ""}>
-                  {!sent && <input type="checkbox" form="bulk" name="id" value={m.id} aria-label={`Select draft to ${name}`} />}
+                  <input type="checkbox" form="bulk" name="id" value={m.id} aria-label={`Select message to ${name}`} />
                   <Link className="grow" href={href(`id=${m.id}`)} aria-current={m.id === sel.m.id ? "page" : undefined}>
                     <div className="title">{name}</div>
                     <div className="sub">{company ?? "No company"} · {m.kind === "followup" ? "follow-up" : "first email"}
