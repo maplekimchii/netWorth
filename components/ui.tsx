@@ -62,7 +62,7 @@ export function Pill({ status, text }: { status: string; text?: string }) {
 }
 
 type Values = Partial<Record<"name" | "company" | "title" | "email" | "linkedinUrl" | "howConnected" | "notes"
-  | "type" | "team" | "school" | "program" | "gradYear" | "gender" | "location", string | number | null>> & { attributes?: Record<string, string> };
+  | "type" | "team" | "track" | "school" | "program" | "gradYear" | "gender" | "location", string | number | null>> & { attributes?: Record<string, string> };
 
 /** Shared by Add contact, Edit details, and the parsed-profile form. */
 export function ContactFormFields({ v = {}, notes = false, focus = false }: { v?: Values; notes?: boolean; focus?: boolean }) {
@@ -75,6 +75,11 @@ export function ContactFormFields({ v = {}, notes = false, focus = false }: { v?
       <label className="field"><span>Type <span className="hint">their line of work</span></span>
         <Choice name="type" value={d("type")} groups={{ "": TYPES }} /></label>
       <label className="field"><span>Team <span className="hint">group or desk, e.g. TMT, Rates</span></span><input name="team" list="suggest-team" autoComplete="off" defaultValue={d("team")} /></label>
+      <label className="field"><span>Track <span className="hint">which pitch they get</span></span>
+        <select name="track" defaultValue={d("track")}>
+          <option value="">Auto (from team and title)</option><option value="generic">Generic</option>
+          <option value="infra">Infra</option><option value="tech">Tech</option>
+        </select></label>
       <label className="field"><span>Gender <span className="hint">sets Mr./Ms. for VPs and above</span></span>
         <select name="gender" defaultValue={d("gender")}>
           <option value="">Not set</option><option value="woman">Woman (Ms.)</option>

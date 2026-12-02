@@ -25,6 +25,10 @@ export const profile = pgTable("profile", {
   targetRoles: text("target_roles").notNull().default(""),
   voiceSamples: text("voice_samples").notNull().default(""),
   followupDays: integer("followup_days").notNull().default(5),
+  // {pitch} in templates: the user's own "why this field" paragraph for the contact's track (lib/format.ts trackOf).
+  pitchGeneric: text("pitch_generic").notNull().default(""),
+  pitchInfra: text("pitch_infra").notNull().default(""),
+  pitchTech: text("pitch_tech").notNull().default(""),
 }, (t) => [check("profile_single_row", sql`${t.id} = 1`)]);
 
 export const companies = pgTable("companies", {
@@ -56,6 +60,7 @@ export const contacts = pgTable("contacts", {
   // Network graph fields; `attributes` holds user-defined ones like {"city": "Toronto"}.
   type: text("type").notNull().default(""), // the person's line of work, e.g. "Investment Banking"; options in lib/format.ts TYPES
   team: text("team").notNull().default(""),
+  track: text("track").notNull().default(""), // which pitch they get: TRACKS in lib/format.ts, "" = guess from team/title
   school: text("school").notNull().default(""),
   program: text("program").notNull().default(""),
   gradYear: integer("grad_year"),

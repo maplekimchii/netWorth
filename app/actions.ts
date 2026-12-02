@@ -327,6 +327,7 @@ export async function saveProfile(fd: FormData) {
     name: s(fd, "name"), program: s(fd, "program"), resumeText: String(fd.get("resumeText") ?? ""),
     story: String(fd.get("story") ?? ""), targetRoles: s(fd, "targetRoles"),
     voiceSamples: String(fd.get("voiceSamples") ?? ""), followupDays: optInt(s(fd, "followupDays")) || 5,
+    pitchGeneric: String(fd.get("pitchGeneric") ?? ""), pitchInfra: String(fd.get("pitchInfra") ?? ""), pitchTech: String(fd.get("pitchTech") ?? ""),
   }).where(eq(profile.id, 1));
   go("/profile", "Profile saved.");
 }

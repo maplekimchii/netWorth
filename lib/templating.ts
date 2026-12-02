@@ -1,3 +1,4 @@
+import { trackOf } from "./format";
 // Email template filling (no AI): {placeholders} come from data, [[slot: instruction]] markers are written by AI.
 const PLACEHOLDER = /\{(\w+)\}/g;
 const SLOT = /\[\[(\w+):\s*([\s\S]*?)\]\]/g;
@@ -48,6 +49,7 @@ export function parseJson(text: string): Record<string, unknown> {
 export type Profile = {
   name: string; program: string; resumeText: string; story: string;
   targetRoles: string; voiceSamples: string; followupDays: number;
+  pitchGeneric: string; pitchInfra: string; pitchTech: string;
 };
 
 // ponytail: title keyword match, so "Assistant to the CEO" counts as senior; add a seniority field if that bites.
@@ -59,7 +61,10 @@ function greetingName(first: string, last: string, fullName: string, title: stri
   return gender === "woman" ? `Ms. ${last}` : gender === "man" ? `Mr. ${last}` : fullName;
 }
 
-export function dataValues(profile: Profile, contact: { name: string; company: string | null; title: string; gender: string }) {
+export function dataValues(
+  profile: Profile, contact: { name: string; company: string | null; title: string; gender: string; team?: string; track?: string },
+) {
+  const track = trackOf(contact);
   const parts = contact.name.split(/\s+/).filter(Boolean);
   const first = parts[0] ?? "", last = parts.length > 1 ? parts[parts.length - 1] : "";
   return {
@@ -71,5 +76,7 @@ export function dataValues(profile: Profile, contact: { name: string; company: s
     my_name: profile.name,
     my_program: profile.program,
     target_role: profile.targetRoles.split(/[,\n]/)[0].trim(),
+    // Falls back to the generic pitch; blank leaves {pitch} visible so the draft shows it is missing.
+    pitch: (track === "infra" ? profile.pitchInfra : track === "tech" ? profile.pitchTech : "").trim() || profile.pitchGeneric.trim(),
   };
 }

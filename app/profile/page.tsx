@@ -25,6 +25,15 @@ export default async function ProfilePage() {
           </div>
         </section>
         <section className="card">
+          <div className="card-head"><h2>Pitches</h2><span className="meta">Fills {"{pitch}"} in templates, word for word</span></div>
+          <div className="card-body">
+            <p className="muted small">Your &ldquo;why this field&rdquo; paragraph. Each contact gets the one for their track (set on the contact, or guessed from their team and title). Infra and Tech fall back to Generic when empty.</p>
+            <label className="field"><span>Generic</span><textarea name="pitchGeneric" rows={4} defaultValue={p.pitchGeneric} /></label>
+            <label className="field"><span>Infra</span><textarea name="pitchInfra" rows={4} defaultValue={p.pitchInfra} /></label>
+            <label className="field"><span>Tech</span><textarea name="pitchTech" rows={4} defaultValue={p.pitchTech} /></label>
+          </div>
+        </section>
+        <section className="card">
           <div className="card-head"><h2>Writing material</h2></div>
           <div className="card-body">
             <label className="field"><span>Voice samples <span className="hint">1–2 emails you wrote yourself; the AI copies their tone</span></span>

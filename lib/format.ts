@@ -76,6 +76,19 @@ export const SCALES: Record<string, readonly string[]> = {
 };
 export const ALL_SCALES = Object.values(SCALES).flat();
 
+/** Which pitch a contact gets. "" on a contact means guess it from their team and title. */
+export const TRACKS = ["generic", "infra", "tech"] as const;
+export type Track = (typeof TRACKS)[number];
+
+// ponytail: keyword guess on team + title; set the contact's track by hand when it misses.
+export function trackOf(c: { track?: string; team?: string; title?: string }): Track {
+  if ((TRACKS as readonly string[]).includes(c.track ?? "")) return c.track as Track;
+  const t = `${c.team ?? ""} ${c.title ?? ""}`;
+  if (/infra|power|utilit|renewab|energy transition/i.test(t)) return "infra";
+  if (/\btmt\b|tech|software|saas|digital|internet|telecom/i.test(t)) return "tech";
+  return "generic";
+}
+
 /** Email address formats, most common first. Tokens: {first}, {last}, {f} (first initial), {l} (last initial). */
 const EMAIL_FORMATS = ["{first}.{last}", "{f}{last}", "{first}{last}", "{f}.{last}", "{first}_{last}", "{first}-{last}",
   "{last}.{first}", "{last}{f}", "{first}{l}", "{first}", "{last}"];

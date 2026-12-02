@@ -4,7 +4,7 @@ import { db } from "@/db";
 import {
   applications, companies, contactSource, contactStatus, appStatus, contacts, messageChannel, messages, profile,
 } from "@/db/schema";
-import { addDays, detectEmailFormat, today, TYPES, TZ } from "./format";
+import { addDays, detectEmailFormat, today, TRACKS, TYPES, TZ } from "./format";
 import type { Profile } from "./templating";
 
 export const STATUSES = contactStatus.enumValues;
@@ -51,7 +51,7 @@ export async function contactExists(name: string, company = "") {
 }
 
 export const CONTACT_TEXT_FIELDS = [
-  "title", "email", "linkedinUrl", "howConnected", "notes", "type", "team", "school", "program", "location", "gender",
+  "title", "email", "linkedinUrl", "howConnected", "notes", "type", "team", "track", "school", "program", "location", "gender",
 ] as const;
 export const GENDERS = ["woman", "man", "nonbinary"] as const;
 
@@ -83,6 +83,7 @@ function contactValues(f: ContactFields) {
   return {
     ...Object.fromEntries(CONTACT_TEXT_FIELDS.map((k) => [k, (f[k] ?? "").trim()])),
     gender: normGender(f.gender ?? ""),
+    track: (TRACKS as readonly string[]).includes(f.track ?? "") ? f.track! : "",
     gradYear: Number.isFinite(year) ? year : null,
     ...(f.attributes ? { attributes: f.attributes } : {}),
   } as Record<(typeof CONTACT_TEXT_FIELDS)[number], string> & { gradYear: number | null; attributes?: Record<string, string> };

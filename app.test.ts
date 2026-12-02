@@ -11,7 +11,7 @@ import * as importers from "@/lib/importers";
 import * as jobs from "@/lib/jobs";
 import { buildTree, parseLevels, type GraphContact } from "@/lib/graph";
 import { applyEmailFormat, composeUrl, detectEmailFormat, niceDate, safeUrl, today, validEmailFormat } from "@/lib/format";
-import { AIError, applySlots, extractSlots, fillData, parseEdit, parseJson, unfilled } from "@/lib/templating";
+import { AIError, applySlots, dataValues, extractSlots, fillData, parseEdit, parseJson, unfilled, type Profile } from "@/lib/templating";
 
 vi.mock("@/db", async () => {
   const { PGlite } = await import("@electric-sql/pglite");
@@ -272,6 +272,14 @@ describe("data rules", () => {
 });
 
 describe("templating", () => {
+  it("fills {pitch} from the contact's track, guessing it from team and title, with Generic as fallback", () => {
+    const p = { targetRoles: "", pitchGeneric: "G", pitchInfra: "I", pitchTech: "" } as Profile;
+    const c = { name: "Jane Doe", company: "X", title: "Associate", gender: "" };
+    expect(dataValues(p, { ...c, team: "Infrastructure" }).pitch).toBe("I");
+    expect(dataValues(p, { ...c, team: "TMT" }).pitch).toBe("G"); // tech pitch empty
+    expect(dataValues(p, { ...c, team: "Infrastructure", track: "generic" }).pitch).toBe("G");
+    expect(dataValues(p, c).pitch).toBe("G");
+  });
   it("splits a streamed draft-chat reply into note, subject, and body", () => {
     expect(parseEdit("Made it shorter.\n===DR")).toEqual({ reply: "Made it shorter." });
     expect(parseEdit("Done.\n===DRAFT===\nSubject: Coff")).toEqual({ reply: "Done.", subject: "Coff", body: undefined });
@@ -299,7 +307,7 @@ describe("templating", () => {
 });
 
 describe("ai", () => {
-  const profile = { name: "Alex Lee", program: "CS", targetRoles: "Product, eng", voiceSamples: "hey!", story: "", resumeText: "", followupDays: 5 };
+  const profile = { name: "Alex Lee", program: "CS", targetRoles: "Product, eng", voiceSamples: "hey!", story: "", resumeText: "", followupDays: 5, pitchGeneric: "", pitchInfra: "", pitchTech: "" };
   const contact = { name: "Cher", title: "", company: "Stripe", howConnected: "", notes: "", gender: "", location: "" };
 
   it("fills data first, then sends only the slots to the AI", async () => {
