@@ -95,10 +95,18 @@ export async function emailFormat(company: string, domain: string): Promise<stri
   return str(data.format).trim().toLowerCase();
 }
 
-const SLOT_SYSTEM = "You fill in short passages for the user's networking emails, in the user's own voice. Reference the tone "
-  + "and word choice of the voice samples. Sound professional and like a real person writing one email, "
-  + "not a spam bot: skip flattery and filler, and never invent facts that are not in "
-  + "the context.";
+/** Shared by every prompt that writes in my voice. The banned phrases are the ones that make a draft read as AI. */
+const STYLE = "Write like a university student emailing a busy professional: plain words, short sentences, contractions are fine. "
+  + "Copy the length, sentence shape and word choice of my voice samples and sent emails; they beat any instinct to sound polished. "
+  + "Never use em dashes, compliments on their career or firm, or these words and phrases: came across, resonated, fascinated, "
+  + "passionate, deeply, keen, particularly, drawn to, invaluable, insights, navigate, journey, delve, leverage, excited to, "
+  + "I hope this finds you well. No lists of three adjectives. Shorter is better: one sentence beats two. "
+  + "Keep every paragraph to three sentences or fewer. Be polite but direct: no excess deference, never write "
+  + "\"I know you're busy\" or make excuses for them, and never apologize for following up. "
+  + "A follow-up never repeats the pitch or ask from an earlier email. "
+  + "When the context has no specific fact for a passage, write the plain generic version; never pad, and never invent facts.";
+
+const SLOT_SYSTEM = `You fill in short passages for the user's networking emails, in the user's own voice. ${STYLE}`;
 
 async function fillSlots(
   slots: Record<string, string>, template: string, context: string, occasion: string, voiceSamples: string, extra: string,
@@ -240,8 +248,7 @@ export async function draft(
 }
 
 
-const LINKEDIN_SYSTEM = "You rewrite the user's networking emails as LinkedIn messages, in the user's own voice. "
-  + "Sound like a real person, not a spam bot, and never add facts that are not in the email.";
+const LINKEDIN_SYSTEM = `You rewrite the user's networking emails as LinkedIn messages, in the user's own voice. ${STYLE} Never add facts that are not in the email.`;
 
 /** Rewrite an email draft as a short LinkedIn message. */
 export async function toLinkedin(email: { subject: string; body: string }, profile: Profile, contact: DraftContact) {

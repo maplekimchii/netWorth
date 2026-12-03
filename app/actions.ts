@@ -93,7 +93,7 @@ export async function draftWithAI(contactId: number, _prev: DraftState, fd: Form
   const prior = await db.select().from(messages).where(eq(messages.contactId, contactId)).orderBy(messages.id);
   try {
     const channel = data.defaultChannel(c);
-    const { subject, body } = await ai.draft(tpl, await data.getProfile(), c, co ?? null, prior, s(fd, "instruction"), channel);
+    const { subject, body } = await ai.draft(tpl, await data.getDraftProfile(), c, co ?? null, prior, s(fd, "instruction"), channel);
     return { draft: { subject, body, kind: tpl.kind, channel, unfilled: unfilled(`${subject}\n${body}`) } };
   } catch (e) {
     return aiError(e);

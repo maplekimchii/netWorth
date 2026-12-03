@@ -4,7 +4,7 @@ import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { companies, contacts, emailTemplates, jobItems, jobs, messages } from "@/db/schema";
 import * as ai from "./ai";
-import { companyEmailFormat, defaultChannel, getContact, getProfile, recordDraft } from "./data";
+import { companyEmailFormat, defaultChannel, getContact, getDraftProfile, recordDraft } from "./data";
 import { applyEmailFormat, validEmailFormat } from "./format";
 
 export type JobKind = "draft" | "enrich" | "email";
@@ -78,7 +78,7 @@ async function draftItem(job: typeof jobs.$inferSelect, contactId: number) {
   // ponytail: also stops a second open tab from drafting the same person twice in most cases; a claim column if it ever matters.
   if (prior.some((m) => !m.sentAt)) return { status: "failed" as const, error: "Already has an unsent draft." };
   const [co] = c.companyId ? await db.select().from(companies).where(eq(companies.id, c.companyId)) : [];
-  const profile = await getProfile();
+  const profile = await getDraftProfile();
   const [tpl] = job.templateId ? await db.select().from(emailTemplates).where(eq(emailTemplates.id, job.templateId)) : [];
   if (!tpl) return { status: "failed" as const, error: "Template was deleted." };
   const channel = defaultChannel(c);

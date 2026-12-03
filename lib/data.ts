@@ -224,6 +224,15 @@ export async function getProfile(): Promise<Profile> {
   return p;
 }
 
+/** Profile for drafting: my latest sent first emails join the voice samples, since those are the versions I fixed by hand. */
+export async function getDraftProfile(): Promise<Profile> {
+  const [p, sent] = await Promise.all([getProfile(), db.select({ subject: messages.subject, body: messages.body }).from(messages)
+    .where(and(isNotNull(messages.sentAt), eq(messages.kind, "initial"), eq(messages.channel, "email")))
+    .orderBy(desc(messages.sentAt)).limit(3)]);
+  const examples = sent.map((m) => `Subject: ${m.subject}\n\n${m.body}`).join("\n\n---\n\n");
+  return examples ? { ...p, voiceSamples: [p.voiceSamples, `Emails I actually sent:\n\n${examples}`].filter(Boolean).join("\n\n---\n\n") } : p;
+}
+
 async function followupDue(sentDate: string) {
   return addDays(sentDate, (await getProfile()).followupDays);
 }
