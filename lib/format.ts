@@ -89,6 +89,24 @@ export function trackOf(c: { track?: string; team?: string; title?: string }): T
   return "generic";
 }
 
+/** Which "why this field" pitch a contact gets when their sector has no pitch of its own. */
+export const ROLES = ["banking", "investing", "markets"] as const;
+export type Role = (typeof ROLES)[number];
+const ROLE_OF_TYPE: Record<string, Role> = {
+  "Investment Banking": "banking", "Transaction Advisory": "banking", "Corporate Development": "banking", "Commercial Banking": "banking",
+  "Private Equity": "investing", "Private Credit": "investing", "Hedge Funds": "investing", "Asset Management": "investing",
+  "Pension Funds": "investing", "Venture Capital": "investing", "Wealth Management": "investing", "Insurance": "investing",
+  "Sales & Trading": "markets", "Equity Research": "markets", "Quant & Prop Trading": "markets",
+};
+const ROLE_OF_SCALE_GROUP: Record<string, Role> = { Banks: "banking", Advisory: "banking", "Buy side": "investing", Pensions: "investing" };
+
+/** The contact's type decides; without one, their company's scale does. Null when neither says. */
+export function roleOf(c: { type?: string; scale?: string }): Role | null {
+  if (c.type && ROLE_OF_TYPE[c.type]) return ROLE_OF_TYPE[c.type];
+  const group = Object.entries(SCALES).find(([, v]) => v.includes(c.scale ?? ""))?.[0];
+  return (group && ROLE_OF_SCALE_GROUP[group]) || null;
+}
+
 /** Email address formats, most common first. Tokens: {first}, {last}, {f} (first initial), {l} (last initial). */
 const EMAIL_FORMATS = ["{first}.{last}", "{f}{last}", "{first}{last}", "{f}.{last}", "{first}_{last}", "{first}-{last}",
   "{last}.{first}", "{last}{f}", "{first}{l}", "{first}", "{last}"];

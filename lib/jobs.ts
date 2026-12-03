@@ -6,13 +6,13 @@ import { companies, contacts, emailTemplates, jobItems, jobs, messages } from "@
 import * as ai from "./ai";
 import { companyEmailFormat, defaultChannel, getContact, getDraftProfile, recordDraft } from "./data";
 import { applyEmailFormat, validEmailFormat } from "./format";
+import { pickTemplate } from "./templating";
 
 export type JobKind = "draft" | "enrich" | "email";
 export const JOB_TITLES: Record<JobKind, string> = { draft: "Draft messages", email: "Fill in emails", enrich: "Fill in fields" };
 
 export async function createJob(kind: JobKind, instruction: string, templateId: number | null, contactIds: number[]) {
   if (!contactIds.length) throw new Error("Pick at least one contact.");
-  if (kind === "draft" && !templateId) throw new Error("Pick a template.");
   const [job] = await db.insert(jobs).values({ kind, instruction, templateId }).returning({ id: jobs.id });
   await db.insert(jobItems).values(contactIds.map((contactId) => ({ jobId: job.id, contactId })));
   return job.id;
@@ -79,8 +79,11 @@ async function draftItem(job: typeof jobs.$inferSelect, contactId: number) {
   if (prior.some((m) => !m.sentAt)) return { status: "failed" as const, error: "Already has an unsent draft." };
   const [co] = c.companyId ? await db.select().from(companies).where(eq(companies.id, c.companyId)) : [];
   const profile = await getDraftProfile();
-  const [tpl] = job.templateId ? await db.select().from(emailTemplates).where(eq(emailTemplates.id, job.templateId)) : [];
-  if (!tpl) return { status: "failed" as const, error: "Template was deleted." };
+  // No template on the job means Auto: pick one per contact.
+  const tpl = job.templateId
+    ? (await db.select().from(emailTemplates).where(eq(emailTemplates.id, job.templateId)))[0]
+    : pickTemplate(c, prior, await db.select().from(emailTemplates));
+  if (!tpl) return { status: "failed" as const, error: "No template found." };
   const channel = defaultChannel(c);
   const { subject, body } = await ai.draft(tpl, profile, c, co ?? null, prior, job.instruction, channel);
   return { status: "done" as const, messageId: await recordDraft(contactId, tpl.kind, subject, body, channel) };

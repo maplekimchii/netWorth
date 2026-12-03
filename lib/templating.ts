@@ -1,4 +1,4 @@
-import { trackOf } from "./format";
+import { roleOf, trackOf } from "./format";
 // Email template filling (no AI): {placeholders} come from data, [[slot: instruction]] markers are written by AI.
 const PLACEHOLDER = /\{(\w+)\}/g;
 const SLOT = /\[\[(\w+):\s*([\s\S]*?)\]\]/g;
@@ -50,6 +50,7 @@ export type Profile = {
   name: string; program: string; resumeText: string; story: string;
   targetRoles: string; voiceSamples: string; followupDays: number;
   pitchGeneric: string; pitchInfra: string; pitchTech: string;
+  pitchBanking: string; pitchInvesting: string; pitchMarkets: string;
 };
 
 // ponytail: title keyword match, so "Assistant to the CEO" counts as senior; add a seniority field if that bites.
@@ -61,10 +62,24 @@ function greetingName(first: string, last: string, fullName: string, title: stri
   return gender === "woman" ? `Ms. ${last}` : gender === "man" ? `Mr. ${last}` : fullName;
 }
 
+/** The default template for a contact, by the number at the start of the template's name:
+ * 1 cold, 2 Waterloo alum, 3 shared background, 9 first nudge, 10 later nudge, 11 keep in touch.
+ * Falls back to the first template of the right kind when that number is missing. */
+export function pickTemplate<T extends { id: number; name: string; kind: string }>(
+  c: { school: string; howConnected: string }, msgs: { kind: string; sentAt: Date | null; repliedAt: Date | null }[], tpls: T[],
+): T | undefined {
+  const sent = msgs.filter((m) => m.sentAt);
+  const n = msgs.some((m) => m.repliedAt) ? 11
+    : sent.length ? (sent.some((m) => m.kind === "followup") ? 10 : 9)
+    : /waterloo/i.test(`${c.school} ${c.howConnected}`) ? 2
+    : c.howConnected.trim() ? 3 : 1;
+  return tpls.find((t) => parseInt(t.name) === n) ?? tpls.find((t) => t.kind === (n >= 9 ? "followup" : "initial"));
+}
+
 export function dataValues(
-  profile: Profile, contact: { name: string; company: string | null; title: string; gender: string; team?: string; track?: string },
+  profile: Profile, contact: { name: string; company: string | null; title: string; gender: string; team?: string; track?: string; type?: string; scale?: string },
 ) {
-  const track = trackOf(contact);
+  const track = trackOf(contact), role = roleOf(contact);
   const parts = contact.name.split(/\s+/).filter(Boolean);
   const first = parts[0] ?? "", last = parts.length > 1 ? parts[parts.length - 1] : "";
   return {
@@ -76,7 +91,9 @@ export function dataValues(
     my_name: profile.name,
     my_program: profile.program,
     target_role: profile.targetRoles.split(/[,\n]/)[0].trim(),
-    // Falls back to the generic pitch; blank leaves {pitch} visible so the draft shows it is missing.
-    pitch: (track === "infra" ? profile.pitchInfra : track === "tech" ? profile.pitchTech : "").trim() || profile.pitchGeneric.trim(),
+    // Sector pitch first, then the role pitch (banking / investing / markets), then generic.
+    pitch: [track === "infra" ? profile.pitchInfra : track === "tech" ? profile.pitchTech : "",
+      role === "banking" ? profile.pitchBanking : role === "investing" ? profile.pitchInvesting : role === "markets" ? profile.pitchMarkets : "",
+      profile.pitchGeneric].map((p) => p.trim()).find(Boolean) ?? "",
   };
 }

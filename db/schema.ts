@@ -29,6 +29,10 @@ export const profile = pgTable("profile", {
   pitchGeneric: text("pitch_generic").notNull().default(""),
   pitchInfra: text("pitch_infra").notNull().default(""),
   pitchTech: text("pitch_tech").notNull().default(""),
+  // Used when the contact's sector has no pitch: by role family from their type or company scale (lib/format.ts roleOf).
+  pitchBanking: text("pitch_banking").notNull().default(""),
+  pitchInvesting: text("pitch_investing").notNull().default(""),
+  pitchMarkets: text("pitch_markets").notNull().default(""),
 }, (t) => [check("profile_single_row", sql`${t.id} = 1`)]);
 
 export const companies = pgTable("companies", {

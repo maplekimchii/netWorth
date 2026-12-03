@@ -39,7 +39,8 @@ export function BatchForm({ people, templates }: { people: Person[]; templates: 
           {kind === "draft" && (
             <div className="form-grid">
               <label className="field"><span>Template</span>
-                <select name="templateId" defaultValue={templates.find((t) => t.kind === "initial")?.id}>
+                <select name="templateId" defaultValue="">
+                  <option value="">Auto: pick for each person</option>
                   {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
                 </select></label>
               <label className="field"><span>Instruction <span className="hint">optional</span></span>

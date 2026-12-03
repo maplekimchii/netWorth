@@ -1,11 +1,16 @@
 // Storage rules for netWorth: duplicates, status transitions, follow-up dates. Port of v1 db.py.
-import { and, desc, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import {
-  applications, companies, contactSource, contactStatus, appStatus, contacts, messageChannel, messages, profile,
+  applications, companies, contactSource, contactStatus, appStatus, contacts, emailTemplates, messageChannel, messages, profile,
 } from "@/db/schema";
 import { addDays, detectEmailFormat, today, TRACKS, TYPES, TZ } from "./format";
 import type { Profile } from "./templating";
+
+/** Template lists sort by kind, then by the leading number in the name ("10." after "9."), then name. */
+export const TEMPLATE_ORDER = [
+  asc(emailTemplates.kind), sql`nullif(substring(${emailTemplates.name} from '^[0-9]+'), '')::int nulls last`, asc(emailTemplates.name),
+];
 
 export const STATUSES = contactStatus.enumValues;
 export const APP_STATUSES = appStatus.enumValues;

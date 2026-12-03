@@ -1,8 +1,8 @@
-import { asc } from "drizzle-orm";
 import { deleteTemplate, saveTemplate } from "@/app/actions";
 import { ConfirmButton } from "@/components/client";
 import { db } from "@/db";
 import { emailTemplates } from "@/db/schema";
+import { TEMPLATE_ORDER } from "@/lib/data";
 import { requireUser } from "@/lib/session";
 
 export const metadata = { title: "Email templates" };
@@ -10,7 +10,7 @@ const DATA_FIELDS = ["greeting_name", "first_name", "last_name","company", "titl
 
 export default async function Templates() {
   await requireUser();
-  const tpls = await db.select().from(emailTemplates).orderBy(asc(emailTemplates.kind), asc(emailTemplates.name));
+  const tpls = await db.select().from(emailTemplates).orderBy(...TEMPLATE_ORDER);
 
   return (
     <div className="page-narrow">

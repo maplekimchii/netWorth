@@ -24,7 +24,7 @@ export default async function JobPage({ params }: PageProps<"/batch/[id]">) {
           <h1>{JOB_TITLES[job.kind]}</h1>
           <p className="sub">
             Started {niceDate(job.createdAt)}
-            {job.kind === "draft" && ` · ${job.template ?? "no template"}`}
+            {job.kind === "draft" && ` · ${job.template ?? "auto template"}`}
             {job.instruction && ` · “${job.instruction}”`}
           </p>
         </div>

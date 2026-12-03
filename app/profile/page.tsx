@@ -27,8 +27,11 @@ export default async function ProfilePage() {
         <section className="card">
           <div className="card-head"><h2>Pitches</h2><span className="meta">Fills {"{pitch}"} in templates, word for word</span></div>
           <div className="card-body">
-            <p className="muted small">Your &ldquo;why this field&rdquo; paragraph. Each contact gets the one for their track (set on the contact, or guessed from their team and title). Infra and Tech fall back to Generic when empty.</p>
-            <label className="field"><span>Generic</span><textarea name="pitchGeneric" rows={4} defaultValue={p.pitchGeneric} /></label>
+            <p className="muted small">Your &ldquo;why this field&rdquo; paragraph. A contact gets the first non-empty one of: their sector pitch (Infra or Tech, from their track), their role pitch (from their type, or their company&rsquo;s scale), then Generic.</p>
+            <label className="field"><span>Banking <span className="hint">IB, advisory, corp dev</span></span><textarea name="pitchBanking" rows={4} defaultValue={p.pitchBanking} /></label>
+            <label className="field"><span>Investing <span className="hint">PE, credit, pensions, asset management, VC</span></span><textarea name="pitchInvesting" rows={4} defaultValue={p.pitchInvesting} /></label>
+            <label className="field"><span>Markets <span className="hint">S&amp;T, research, quant</span></span><textarea name="pitchMarkets" rows={4} defaultValue={p.pitchMarkets} /></label>
+            <label className="field"><span>Generic <span className="hint">anyone else</span></span><textarea name="pitchGeneric" rows={4} defaultValue={p.pitchGeneric} /></label>
             <label className="field"><span>Infra</span><textarea name="pitchInfra" rows={4} defaultValue={p.pitchInfra} /></label>
             <label className="field"><span>Tech</span><textarea name="pitchTech" rows={4} defaultValue={p.pitchTech} /></label>
           </div>

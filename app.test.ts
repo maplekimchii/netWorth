@@ -11,7 +11,7 @@ import * as importers from "@/lib/importers";
 import * as jobs from "@/lib/jobs";
 import { buildTree, parseLevels, type GraphContact } from "@/lib/graph";
 import { applyEmailFormat, composeUrl, detectEmailFormat, niceDate, safeUrl, today, validEmailFormat } from "@/lib/format";
-import { AIError, applySlots, dataValues, extractSlots, fillData, parseEdit, parseJson, unfilled, type Profile } from "@/lib/templating";
+import { AIError, applySlots, dataValues, extractSlots, fillData, parseEdit, parseJson, pickTemplate, unfilled, type Profile } from "@/lib/templating";
 
 vi.mock("@/db", async () => {
   const { PGlite } = await import("@electric-sql/pglite");
@@ -272,13 +272,32 @@ describe("data rules", () => {
 });
 
 describe("templating", () => {
+  it("picks the default template from connection and email history", () => {
+    const tpls = [1, 2, 3, 9, 10, 11].map((n) => ({ id: n, name: `${n}. T`, kind: n >= 9 ? "followup" : "initial" }));
+    const c = { school: "", howConnected: "" }, d = new Date();
+    const pick = (cc: typeof c, msgs: { kind: string; sentAt: Date | null; repliedAt: Date | null }[] = []) => pickTemplate(cc, msgs, tpls)?.id;
+    expect(pick(c)).toBe(1);
+    expect(pick({ school: "Waterloo", howConnected: "" })).toBe(2);
+    expect(pick({ school: "", howConnected: "Waterloo alum, Korean" })).toBe(2);
+    expect(pick({ school: "UofT", howConnected: "Korean" })).toBe(3);
+    expect(pick(c, [{ kind: "initial", sentAt: null, repliedAt: null }])).toBe(1); // unsent draft does not count
+    expect(pick(c, [{ kind: "initial", sentAt: d, repliedAt: null }])).toBe(9);
+    expect(pick(c, [{ kind: "initial", sentAt: d, repliedAt: null }, { kind: "followup", sentAt: d, repliedAt: null }])).toBe(10);
+    expect(pick(c, [{ kind: "initial", sentAt: d, repliedAt: d }])).toBe(11);
+  });
   it("fills {pitch} from the contact's track, guessing it from team and title, with Generic as fallback", () => {
-    const p = { targetRoles: "", pitchGeneric: "G", pitchInfra: "I", pitchTech: "" } as Profile;
+    const p = { targetRoles: "", pitchGeneric: "G", pitchInfra: "I", pitchTech: "", pitchBanking: "B", pitchInvesting: "V", pitchMarkets: "" } as Profile;
     const c = { name: "Jane Doe", company: "X", title: "Associate", gender: "" };
     expect(dataValues(p, { ...c, team: "Infrastructure" }).pitch).toBe("I");
     expect(dataValues(p, { ...c, team: "TMT" }).pitch).toBe("G"); // tech pitch empty
     expect(dataValues(p, { ...c, team: "Infrastructure", track: "generic" }).pitch).toBe("G");
     expect(dataValues(p, c).pitch).toBe("G");
+    // No sector pitch: the role pitch from type, else company scale, else generic.
+    expect(dataValues(p, { ...c, type: "Private Equity" }).pitch).toBe("V");
+    expect(dataValues(p, { ...c, scale: "Maple 8" }).pitch).toBe("V");
+    expect(dataValues(p, { ...c, type: "Investment Banking", scale: "Maple 8" }).pitch).toBe("B");
+    expect(dataValues(p, { ...c, type: "Sales & Trading" }).pitch).toBe("G"); // markets pitch empty
+    expect(dataValues(p, { ...c, team: "Infrastructure", type: "Private Equity" }).pitch).toBe("I");
   });
   it("splits a streamed draft-chat reply into note, subject, and body", () => {
     expect(parseEdit("Made it shorter.\n===DR")).toEqual({ reply: "Made it shorter." });
@@ -307,7 +326,7 @@ describe("templating", () => {
 });
 
 describe("ai", () => {
-  const profile = { name: "Alex Lee", program: "CS", targetRoles: "Product, eng", voiceSamples: "hey!", story: "", resumeText: "", followupDays: 5, pitchGeneric: "", pitchInfra: "", pitchTech: "" };
+  const profile = { name: "Alex Lee", program: "CS", targetRoles: "Product, eng", voiceSamples: "hey!", story: "", resumeText: "", followupDays: 5, pitchGeneric: "", pitchInfra: "", pitchTech: "", pitchBanking: "", pitchInvesting: "", pitchMarkets: "" };
   const contact = { name: "Cher", title: "", company: "Stripe", howConnected: "", notes: "", gender: "", location: "" };
 
   it("fills data first, then sends only the slots to the AI", async () => {
@@ -652,7 +671,6 @@ describe("batch jobs", () => {
 
   it("refuses an empty selection", async () => {
     await expect(jobs.createJob("draft", "", null, [])).rejects.toThrow("Pick at least one");
-    await expect(jobs.createJob("draft", "", null, [1])).rejects.toThrow("Pick a template");
   });
 });
 

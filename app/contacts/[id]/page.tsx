@@ -8,7 +8,8 @@ import { ContactSuggestions } from "@/components/filters";
 import { ContactDetails, ContactFormFields } from "@/components/ui";
 import { db } from "@/db";
 import { emailTemplates, messages } from "@/db/schema";
-import { defaultChannel, getContact, STATUSES } from "@/lib/data";
+import { defaultChannel, getContact, STATUSES, TEMPLATE_ORDER } from "@/lib/data";
+import { pickTemplate } from "@/lib/templating";
 import { niceDate } from "@/lib/format";
 import { requireUser } from "@/lib/session";
 import { DraftEditor } from "./draft-editor";
@@ -21,10 +22,9 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
   const [msgs, tpls] = await Promise.all([
     db.select().from(messages).where(eq(messages.contactId, id)).orderBy(asc(messages.id)),
     db.select({ id: emailTemplates.id, name: emailTemplates.name, kind: emailTemplates.kind })
-      .from(emailTemplates).orderBy(asc(emailTemplates.kind), asc(emailTemplates.name)),
+      .from(emailTemplates).orderBy(...TEMPLATE_ORDER),
   ]);
-  // Preselect a follow-up template once there is already an email to this person.
-  const preferred = tpls.find((t) => t.kind === (msgs.length ? "followup" : "initial"));
+  const preferred = pickTemplate(c, msgs, tpls);
   const latestId = msgs.at(-1)?.id;
 
   return (

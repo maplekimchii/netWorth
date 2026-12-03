@@ -1,9 +1,8 @@
 import Link from "next/link";
-import { asc } from "drizzle-orm";
 import { db } from "@/db";
 import { emailTemplates } from "@/db/schema";
 import { ContactFilters, contactFilter } from "@/components/filters";
-import { listContacts } from "@/lib/data";
+import { listContacts, TEMPLATE_ORDER } from "@/lib/data";
 import { niceDate } from "@/lib/format";
 import { JOB_TITLES, listJobs } from "@/lib/jobs";
 import { requireUser } from "@/lib/session";
@@ -17,7 +16,7 @@ export default async function Batch({ searchParams }: PageProps<"/batch">) {
   const arg = (k: string) => (typeof a[k] === "string" ? (a[k] as string) : "");
   const [people, tpls, recent] = await Promise.all([
     listContacts(contactFilter(arg)),
-    db.select().from(emailTemplates).orderBy(asc(emailTemplates.kind), asc(emailTemplates.name)),
+    db.select().from(emailTemplates).orderBy(...TEMPLATE_ORDER),
     listJobs(),
   ]);
 

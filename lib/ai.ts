@@ -132,15 +132,16 @@ Reply with only a JSON object mapping each slot name to its text.`);
 }
 
 export type DraftContact = {
-  name: string; title: string; company: string | null; howConnected: string; notes: string; gender: string; location: string;
+  name: string; title: string; company: string | null; howConnected: string; notes: string; gender: string; location: string; type?: string;
 };
-export type DraftCompany = { name: string; notes: string; news: string } | null;
+export type DraftCompany = { name: string; notes: string; news: string; scale?: string } | null;
 export type PriorMessage = { subject: string; body: string; sentAt: Date | null; channel?: string };
 export type Channel = "email" | "linkedin";
 
 function context(p: Profile, c: DraftContact, co: DraftCompany, prior: PriorMessage[]) {
   const lines = [me(p), `My resume:\n${p.resumeText}`, "",
     `Contact: ${c.name}, ${c.title || "title unknown"} at ${c.company || "unknown company"}`,
+    `Their line of work: ${c.type || "unknown"}${co?.scale ? ` (${co.name}: ${co.scale})` : ""}`,
     `Location: ${c.location || "unknown"}`,
     `How we're connected: ${c.howConnected || "not connected"}`,
     `Notes on them: ${c.notes || "none"}`];
@@ -234,7 +235,7 @@ export async function draft(
   template: { name: string; kind: "initial" | "followup"; subject: string; body: string }, profile: Profile, contact: DraftContact,
   company: DraftCompany, prior: PriorMessage[], extra = "", channel: Channel = "email",
 ): Promise<{ subject: string; body: string }> {
-  const values = dataValues(profile, contact);
+  const values = dataValues(profile, { ...contact, scale: company?.scale });
   let subject = fillData(template.subject, values), body = fillData(template.body, values);
   const filledTemplate = `Subject: ${subject}\n\n${body}`;
   const slots = extractSlots(filledTemplate);

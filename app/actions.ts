@@ -328,6 +328,7 @@ export async function saveProfile(fd: FormData) {
     story: String(fd.get("story") ?? ""), targetRoles: s(fd, "targetRoles"),
     voiceSamples: String(fd.get("voiceSamples") ?? ""), followupDays: optInt(s(fd, "followupDays")) || 5,
     pitchGeneric: String(fd.get("pitchGeneric") ?? ""), pitchInfra: String(fd.get("pitchInfra") ?? ""), pitchTech: String(fd.get("pitchTech") ?? ""),
+    pitchBanking: String(fd.get("pitchBanking") ?? ""), pitchInvesting: String(fd.get("pitchInvesting") ?? ""), pitchMarkets: String(fd.get("pitchMarkets") ?? ""),
   }).where(eq(profile.id, 1));
   go("/profile", "Profile saved.");
 }
