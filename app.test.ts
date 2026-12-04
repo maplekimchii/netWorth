@@ -10,6 +10,7 @@ import * as ai from "@/lib/ai";
 import * as importers from "@/lib/importers";
 import * as jobs from "@/lib/jobs";
 import { buildTree, parseLevels, type GraphContact } from "@/lib/graph";
+import { handleRpc } from "@/lib/mcp";
 import { applyEmailFormat, composeUrl, detectEmailFormat, niceDate, safeUrl, today, validEmailFormat } from "@/lib/format";
 import { AIError, applySlots, dataValues, extractSlots, fillData, parseEdit, parseJson, pickTemplate, unfilled, type Profile } from "@/lib/templating";
 
@@ -289,6 +290,7 @@ describe("templating", () => {
     const p = { targetRoles: "", pitchGeneric: "G", pitchInfra: "I", pitchTech: "", pitchBanking: "B", pitchInvesting: "V", pitchMarkets: "" } as Profile;
     const c = { name: "Jane Doe", company: "X", title: "Associate", gender: "" };
     expect(dataValues(p, { ...c, team: "Infrastructure" }).pitch).toBe("I");
+    expect(dataValues(p, { ...c, team: "PU&I" }).pitch).toBe("I");
     expect(dataValues(p, { ...c, team: "TMT" }).pitch).toBe("G"); // tech pitch empty
     expect(dataValues(p, { ...c, team: "Infrastructure", track: "generic" }).pitch).toBe("G");
     expect(dataValues(p, c).pitch).toBe("G");
@@ -741,5 +743,71 @@ describe("email formats", () => {
     ])).toEqual({ format: "{first}.{last}@rbc.com", count: 2 });
     expect(detectEmailFormat([{ name: "Ed Fox", email: "zz@y.com" }])).toBeNull();
     expect([validEmailFormat("{f}{last}@td.com"), validEmailFormat("jobs@td.com"), validEmailFormat("{first}")]).toEqual([true, false, false]);
+  });
+});
+
+describe("mcp", () => {
+  const call = async (name: string, args: Record<string, unknown> = {}) => {
+    const r = await handleRpc({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) as
+      { result: { content: { text: string }[]; isError?: boolean } };
+    const text = r.result.content[0].text;
+    if (r.result.isError) throw new Error(text);
+    return JSON.parse(text);
+  };
+
+  it("speaks the protocol: initialize, tools/list, notifications, unknown methods", async () => {
+    const init = await handleRpc({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } }) as { result: { protocolVersion: string } };
+    expect(init.result.protocolVersion).toBe("2025-06-18");
+    expect(await handleRpc({ jsonrpc: "2.0", method: "notifications/initialized" })).toBeNull();
+    const list = await handleRpc({ jsonrpc: "2.0", id: 2, method: "tools/list" }) as { result: { tools: { name: string }[] } };
+    const names = list.result.tools.map((t) => t.name);
+    expect(new Set(names).size).toBe(names.length);
+    expect(names).toContain("draft_message");
+    expect(await handleRpc({ jsonrpc: "2.0", id: 3, method: "nope" })).toMatchObject({ error: { code: -32601 } });
+    await expect(call("get_contact", { id: 999 })).rejects.toThrow("No contact with id 999");
+  });
+
+  it("adds contacts with duplicate check, updates only the fields passed, and flags writes", async () => {
+    const added = await call("add_contacts", { contacts: [
+      { name: "Jane Doe", company: "RBC", title: "Associate", how_connected: "Korean" }, { name: "jane doe", company: "rbc" },
+    ] });
+    expect(added[1]).toMatchObject({ skipped: expect.any(String) });
+    let wrote = false;
+    await handleRpc({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "update_contact", arguments: { id: added[0].id, team: "PU&I" } } }, () => { wrote = true; });
+    expect(wrote).toBe(true);
+    const c = (await call("get_contact", { id: added[0].id })).contact;
+    expect(c).toMatchObject({ title: "Associate", team: "PU&I", howConnected: "Korean", company: "RBC" });
+    expect((await call("search_contacts", { connected: "korean" })).total).toBe(1);
+  });
+
+  it("drafts with the auto-picked template, then records sent and replied", async () => {
+    await db.insert(schema.emailTemplates).values([
+      { name: "1. Cold", kind: "initial", subject: "Hi", body: "Hi {first_name}, cold" },
+      { name: "3. Shared", kind: "initial", subject: "Hi", body: "Hi {first_name}, shared" },
+      { name: "9. Nudge", kind: "followup", subject: "Re", body: "Hi {first_name}, nudge" },
+    ]);
+    const [{ id }] = await call("add_contacts", { contacts: [{ name: "Jane Doe", company: "RBC", email: "jane@rbc.com", how_connected: "Korean" }] });
+    const d = await call("draft_message", { contact_id: id });
+    expect(d).toMatchObject({ body: "Hi Jane, shared", channel: "email", template: { name: "3. Shared" } });
+    await expect(call("draft_message", { contact_id: id })).rejects.toThrow("already has an unsent draft");
+    await call("mark_sent", { message_id: d.message_id });
+    expect((await call("get_contact", { id })).default_template.name).toBe("9. Nudge");
+    await call("mark_replied", { message_id: d.message_id });
+    expect((await call("get_contact", { id })).contact.status).toBe("replied");
+  });
+
+  it("turns a LinkedIn draft into an email once the contact has an address", async () => {
+    await db.delete(schema.emailTemplates);
+    await db.insert(schema.emailTemplates).values({ name: "1. Cold", kind: "initial", subject: "Hi {first_name}", body: "Hi {first_name}, cold" });
+    const [{ id }] = await call("add_contacts", { contacts: [{ name: "Jane Doe", company: "RBC" }] });
+    openaiReply = '{"message": "Hi Jane, short"}';
+    const d = await call("draft_message", { contact_id: id });
+    expect(d).toMatchObject({ channel: "linkedin", body: "Hi Jane, short" });
+    await expect(call("switch_draft_to_email", { message_id: d.message_id })).rejects.toThrow("Add their email first");
+    await call("update_contact", { id, email: "jane@rbc.com" });
+    expect(await call("switch_draft_to_email", { message_id: d.message_id })).toMatchObject({ channel: "email", subject: "Hi Jane", body: "Hi Jane, cold" });
+    const m = (await call("get_contact", { id })).messages;
+    expect(m).toHaveLength(1);
+    expect(m[0]).toMatchObject({ channel: "email", subject: "Hi Jane", body: "Hi Jane, cold" });
   });
 });

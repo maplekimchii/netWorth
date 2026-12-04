@@ -4,7 +4,7 @@ import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { companies, contacts, emailTemplates, jobItems, jobs, messages } from "@/db/schema";
 import * as ai from "./ai";
-import { companyEmailFormat, defaultChannel, getContact, getDraftProfile, recordDraft } from "./data";
+import { companyEmailFormat, defaultChannel, getContact, getDraftProfile, recordDraft, TEMPLATE_ORDER, updateDraft, type Channel } from "./data";
 import { applyEmailFormat, validEmailFormat } from "./format";
 import { pickTemplate } from "./templating";
 
@@ -51,6 +51,34 @@ async function finishIfDone(jobId: number) {
   const [left] = await db.select({ n: count() }).from(jobItems)
     .where(and(eq(jobItems.jobId, jobId), eq(jobItems.status, "pending")));
   if (!left.n) await db.update(jobs).set({ status: "done" }).where(and(eq(jobs.id, jobId), eq(jobs.status, "running")));
+}
+
+/** Draft a message for one contact with the app's template logic; template_id null = auto-pick.
+ * `excludeMessageId` leaves a draft being replaced out of the history the AI and the picker see. */
+export async function draftFor(
+  contactId: number, templateId: number | null, instruction: string, opts: { channel?: Channel; excludeMessageId?: number } = {},
+) {
+  const c = await getContact(contactId);
+  if (!c) throw new Error(`No contact with id ${contactId}.`);
+  const prior = (await db.select().from(messages).where(eq(messages.contactId, contactId)).orderBy(asc(messages.id)))
+    .filter((m) => m.id !== opts.excludeMessageId);
+  const all = await db.select().from(emailTemplates).orderBy(...TEMPLATE_ORDER);
+  const tpl = templateId ? all.find((t) => t.id === templateId) : pickTemplate(c, prior, all);
+  if (!tpl) throw new Error(templateId ? `No template with id ${templateId}.` : "No templates saved.");
+  const channel = opts.channel ?? defaultChannel(c);
+  const [co] = c.companyId ? await db.select().from(companies).where(eq(companies.id, c.companyId)) : [];
+  const draft = await ai.draft(tpl, await getDraftProfile(), c, co ?? null, prior, instruction, channel);
+  return { ...draft, kind: tpl.kind, channel, template: { id: tpl.id, name: tpl.name } };
+}
+
+/** A LinkedIn draft becomes a full email once the contact has an address: redrafted in place with the auto-picked template. */
+export async function redraftAsEmail(messageId: number) {
+  const [m] = await db.select().from(messages).where(eq(messages.id, messageId));
+  if (!m || m.sentAt) throw new Error("Draft not found or already sent.");
+  if (!(await getContact(m.contactId))?.email) throw new Error("Add their email first.");
+  const d = await draftFor(m.contactId, null, "", { channel: "email", excludeMessageId: m.id });
+  await updateDraft(m.id, d.subject, d.body, "email");
+  return d;
 }
 
 /** Process one pending item. Any failure is stored on the item so the rest of the batch keeps going. */

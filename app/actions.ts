@@ -129,6 +129,19 @@ export async function convertToLinkedin(messageId: number, subject: string, body
   }
 }
 
+/** Redraft a LinkedIn draft as an email now that the contact has an address. Returns the new text for the open editor. */
+export async function switchToEmail(messageId: number): Promise<{ subject?: string; body?: string; error?: string }> {
+  await requireUser();
+  try {
+    const d = await jobs.redraftAsEmail(messageId);
+    refresh();
+    return { subject: d.subject, body: d.body };
+  } catch (e) {
+    if (e instanceof Error && /Draft not found|Add their email/.test(e.message)) return { error: e.message };
+    return aiError(e);
+  }
+}
+
 export async function deleteDraft(messageId: number) {
   await requireUser();
   await data.deleteDraft(messageId);

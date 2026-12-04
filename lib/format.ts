@@ -84,7 +84,7 @@ export type Track = (typeof TRACKS)[number];
 export function trackOf(c: { track?: string; team?: string; title?: string }): Track {
   if ((TRACKS as readonly string[]).includes(c.track ?? "")) return c.track as Track;
   const t = `${c.team ?? ""} ${c.title ?? ""}`;
-  if (/infra|power|utilit|renewab|energy transition/i.test(t)) return "infra";
+  if (/infra|power|utilit|renewab|energy transition|\bpu ?& ?i\b/i.test(t)) return "infra";
   if (/\btmt\b|tech|software|saas|digital|internet|telecom/i.test(t)) return "tech";
   return "generic";
 }
