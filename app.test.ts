@@ -100,6 +100,19 @@ describe("data rules", () => {
     expect((await data.listDrafts()).map((d) => d.m.id)).toEqual([mid]);
   });
 
+  it("filters drafts by the contact and their company", async () => {
+    const jane = (await data.addContact("Jane Doe", "paste", "RBC", { howConnected: "Waterloo alum, Korean" }))!;
+    const bo = (await data.addContact("Bo Wu", "paste", "Figma"))!;
+    await db.update(schema.companies).set({ scale: "Big 6 (Canada)" }).where(sql`name = 'RBC'`);
+    await data.recordDraft(jane, "initial", "Hi", "Body");
+    await data.recordDraft(bo, "initial", "Hi", "Body");
+    const names = async (f: data.ContactFilter) => (await data.listDrafts("unsent", f)).map((d) => d.name).sort();
+    expect(await names({})).toEqual(["Bo Wu", "Jane Doe"]);
+    expect(await names({ scale: "Big 6 (Canada)" })).toEqual(["Jane Doe"]);
+    expect(await names({ connected: "korean" })).toEqual(["Jane Doe"]);
+    expect(await names({ companyId: (await data.getContact(bo))!.companyId! })).toEqual(["Bo Wu"]);
+  });
+
   it("save for later moves a draft off Unsent and the Today page, and back", async () => {
     const cid = (await data.addContact("Jane Doe", "paste", "Stripe"))!;
     const mid = await data.recordDraft(cid, "initial", "Hi", "Body");

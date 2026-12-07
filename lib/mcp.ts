@@ -350,11 +350,19 @@ export const TOOLS: Tool[] = [
 
   // --- drafts and messages ---
   {
-    name: "list_drafts", description: "Messages by view: unsent (drafts to review), later (parked drafts), or sent.",
-    inputSchema: obj({ view: S("Default unsent", { enum: ["unsent", "later", "sent"] }), limit: I("Max rows, default 100") }),
+    name: "list_drafts", description: "Messages by view: unsent (drafts to review), later (parked drafts), or sent. Optional filters on the contact combine with AND.",
+    inputSchema: obj({
+      view: S("Default unsent", { enum: ["unsent", "later", "sent"] }), company_id: I("Company id"),
+      type: S("A contact type, or \"none\" for contacts without one"), scale: S("A company scale, or \"none\""),
+      connected: S("One how_connected value, e.g. \"Korean\""), school: S("Exact school, case-insensitive"),
+      limit: I("Max rows, default 100"),
+    }),
     run: async (a) => {
       const view = (["later", "sent"].includes(str(a, "view")) ? str(a, "view") : "unsent") as data.DraftView;
-      const rows = await data.listDrafts(view);
+      const rows = await data.listDrafts(view, {
+        companyId: optInt(a, "company_id") ?? undefined, type: str(a, "type"), scale: str(a, "scale"),
+        connected: str(a, "connected"), school: str(a, "school"),
+      });
       return rows.slice(0, optInt(a, "limit") ?? 100).map((r) => ({ ...r.m, contact: r.name, company: r.company, to: r.email, linkedin_url: r.linkedinUrl }));
     },
   },
