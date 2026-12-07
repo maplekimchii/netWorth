@@ -183,7 +183,7 @@ export const TOOLS: Tool[] = [
     },
   },
   {
-    name: "add_contacts", description: "Save one or more contacts. A contact with the same name at the same company is skipped as a duplicate. The company is created if new. Without a type, the most common type at that company is used.",
+    name: "add_contacts", description: "Save one or more contacts. A duplicate (same name at the same company, or the same LinkedIn profile or email as a saved contact) is skipped. The company is created if new. Without a type, the most common type at that company is used.",
     inputSchema: obj({
       contacts: { type: "array", items: obj({ name: S("Full name"), company: S("Company, short known-as name"), ...CONTACT_FIELDS }, ["name"]) },
     }, ["contacts"]),
@@ -194,7 +194,7 @@ export const TOOLS: Tool[] = [
       for (const raw of a.contacts as Args[]) {
         try {
           const id = await data.addContact(str(raw, "name"), "paste", str(raw, "company"), contactFieldsFrom(raw));
-          out.push(id ? { name: str(raw, "name"), id } : { name: str(raw, "name"), skipped: "already saved at this company" });
+          out.push(id ? { name: str(raw, "name"), id } : { name: str(raw, "name"), skipped: "already saved (same name at this company, or same LinkedIn or email)" });
         } catch (e) {
           out.push({ name: str(raw, "name"), error: (e as Error).message });
         }
@@ -246,7 +246,7 @@ export const TOOLS: Tool[] = [
     run: async (a) => {
       const company = str(a, "company");
       const people = await ai.findPeople(company, str(a, "focus"), await data.getProfile());
-      return Promise.all(people.map(async (p) => ({ ...p, company, saved: await data.contactExists(p.name, company) })));
+      return Promise.all(people.map(async (p) => ({ ...p, company, saved: await data.contactExists(p.name, company, p.linkedin_url ?? "") })));
     },
   },
   {
