@@ -154,7 +154,8 @@ export type ContactFilter = {
 /** "Managing Director, Head of Tech" → "Managing Director", the same rank the graph groups by. */
 const rankOf = sql`lower(trim(split_part(${contacts.title}, ',', 1)))`;
 
-export async function listContacts(f: ContactFilter = {}) {
+/** WHERE clauses for a ContactFilter; the query must join companies. Shared by contact and draft lists. */
+function contactWhere(f: ContactFilter): SQL[] {
   const where: SQL[] = [];
   const q = f.q?.trim();
   if (q) where.push(or(ilike(contacts.name, `%${q}%`), ilike(contacts.title, `%${q}%`), ilike(companies.name, `%${q}%`))!);
@@ -171,8 +172,12 @@ export async function listContacts(f: ContactFilter = {}) {
   if (f.connected) where.push(sql`exists (select 1 from unnest(regexp_split_to_array(${contacts.howConnected}, '[,;]')) p where lower(trim(p)) = lower(${f.connected}))`);
   if (f.followup === "due") where.push(and(eq(contacts.status, "sent"), sql`${contacts.nextFollowupDate} <= ${today()}::date`)!);
   if (f.followup === "never") where.push(sql`not exists (select 1 from ${messages} where ${messages.contactId} = ${contacts.id} and ${messages.sentAt} is not null)`);
+  return where;
+}
+
+export async function listContacts(f: ContactFilter = {}) {
   const rows = await db.select({ c: contacts, company: companies.name }).from(contacts)
-    .leftJoin(companies, eq(companies.id, contacts.companyId)).where(and(...where))
+    .leftJoin(companies, eq(companies.id, contacts.companyId)).where(and(...contactWhere(f)))
     .orderBy(desc(contacts.createdAt), desc(contacts.id));
   return rows.map((r) => ({ ...r.c, company: r.company }));
 }
@@ -292,12 +297,12 @@ export async function setLater(messageId: number, later: boolean) {
 
 export type DraftView = "unsent" | "later" | "sent";
 
-export async function listDrafts(view: DraftView = "unsent") {
+export async function listDrafts(view: DraftView = "unsent", f: ContactFilter = {}) {
   const sent = view === "sent";
   return db.select({ m: messages, name: contacts.name, email: contacts.email, linkedinUrl: contacts.linkedinUrl, company: companies.name })
     .from(messages).innerJoin(contacts, eq(contacts.id, messages.contactId))
     .leftJoin(companies, eq(companies.id, contacts.companyId))
-    .where(sent ? isNotNull(messages.sentAt) : and(isNull(messages.sentAt), eq(messages.later, view === "later")))
+    .where(and(sent ? isNotNull(messages.sentAt) : and(isNull(messages.sentAt), eq(messages.later, view === "later")), ...contactWhere(f)))
     .orderBy(sent ? desc(messages.sentAt) : desc(messages.createdAt));
 }
 

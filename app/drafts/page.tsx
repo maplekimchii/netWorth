@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { bulkDrafts, markReplied, markUnsent } from "@/app/actions";
 import { BulkBar } from "@/components/client";
 import { DraftControls } from "@/components/drafts";
+import { ContactFilters, contactFilter, FILTER_KEYS } from "@/components/filters";
 import { ContactDetails, FollowupActions, Pill } from "@/components/ui";
 import { db } from "@/db";
 import { companies } from "@/db/schema";
@@ -25,11 +26,20 @@ export default async function Drafts({ searchParams }: PageProps<"/drafts">) {
   const a = await searchParams;
   const view: DraftView = a.view === "sent" || a.view === "later" ? a.view : "unsent";
   const sent = view === "sent";
-  const [unsent, later, sentList] = await Promise.all([listDrafts(), listDrafts("later"), listDrafts("sent")]);
+  const arg = (k: string) => (typeof a[k] === "string" ? (a[k] as string) : "");
+  const f = contactFilter(arg);
+  const filtered = FILTER_KEYS.some((k) => arg(k));
+  // Tab and draft links keep the filters.
+  const viewHref = (v: DraftView, id?: number) => {
+    const p = new URLSearchParams(FILTER_KEYS.filter((k) => arg(k)).map((k) => [k, arg(k)]));
+    if (v !== "unsent") p.set("view", v);
+    if (id) p.set("id", String(id));
+    return p.size ? `/drafts?${p}` : "/drafts";
+  };
+  const [unsent, later, sentList] = await Promise.all([listDrafts("unsent", f), listDrafts("later", f), listDrafts("sent", f)]);
   const drafts = { unsent, later, sent: sentList }[view];
   const id = Number(a.id);
   const sel = drafts.find((d) => d.m.id === id) ?? drafts[0];
-  const href = (q: string) => `/drafts?${view === "unsent" ? "" : `view=${view}&`}${q}`;
   const c = sel ? await getContact(sel.m.contactId) : null;
   const [co] = c?.companyId ? await db.select().from(companies).where(eq(companies.id, c.companyId)) : [];
 
@@ -44,10 +54,13 @@ export default async function Drafts({ searchParams }: PageProps<"/drafts">) {
       </div>
       <nav className="row tabs" aria-label="Drafts view">
         {([["unsent", "Unsent", unsent], ["later", "Later", later], ["sent", "Sent", sentList]] as const).map(([v, name, list]) => (
-          <Link key={v} className={`btn btn-sm${v === view ? "" : " btn-ghost"}`} href={v === "unsent" ? "/drafts" : `/drafts?view=${v}`}
+          <Link key={v} className={`btn btn-sm${v === view ? "" : " btn-ghost"}`} href={viewHref(v)}
             aria-current={v === view ? "page" : undefined}>{name} · {list.length}</Link>
         ))}
       </nav>
+      <ContactFilters arg={arg} clearHref={view === "unsent" ? "/drafts" : `/drafts?view=${view}`}>
+        {view !== "unsent" && <input type="hidden" name="view" value={view} />}
+      </ContactFilters>
       {sel && c ? (
         <div className="drafts-layout">
           <nav className="card drafts-list" aria-label="Drafts">
@@ -56,7 +69,7 @@ export default async function Drafts({ searchParams }: PageProps<"/drafts">) {
               {drafts.map(({ m, name, company }) => (
                 <li key={m.id} className={m.id === sel.m.id ? "selected" : ""}>
                   <input type="checkbox" form="bulk" name="id" value={m.id} aria-label={`Select message to ${name}`} />
-                  <Link className="grow" href={href(`id=${m.id}`)} aria-current={m.id === sel.m.id ? "page" : undefined}>
+                  <Link className="grow" href={viewHref(view, m.id)} aria-current={m.id === sel.m.id ? "page" : undefined}>
                     <div className="title">{name}</div>
                     <div className="sub">{company ?? "No company"} · {m.kind === "followup" ? "follow-up" : "first email"}
                       {m.sentAt && ` · ${m.channel === "linkedin" ? "LinkedIn · " : ""}${niceDate(m.sentAt)}`}</div>
@@ -119,7 +132,7 @@ export default async function Drafts({ searchParams }: PageProps<"/drafts">) {
             )}
           </aside>
         </div>
-      ) : <div className="card"><p className="empty">{sent ? "No sent emails yet." : view === "later" ? "Nothing saved for later. Use Save for later on a draft to park it here." : "No unsent drafts."}</p></div>}
+      ) : <div className="card"><p className="empty">{filtered ? "Nothing here matches these filters." : sent ? "No sent emails yet." : view === "later" ? "Nothing saved for later. Use Save for later on a draft to park it here." : "No unsent drafts."}</p></div>}
     </>
   );
 }

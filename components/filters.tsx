@@ -15,7 +15,7 @@ export function contactFilter(arg: (k: string) => string): ContactFilter {
 
 /** Search and filter bar for contact lists (Contacts, Batch AI): a search box, then one row of filter chips.
  * Dropdowns apply as soon as they change; a set filter's chip is highlighted. */
-export async function ContactFilters({ arg, clearHref }: { arg: (k: string) => string; clearHref: string }) {
+export async function ContactFilters({ arg, clearHref, children }: { arg: (k: string) => string; clearHref: string; children?: React.ReactNode }) {
   const o = await contactFilterOptions();
   const chip = (name: string, any: string, children: React.ReactNode) => (
     <AutoSelect name={name} defaultValue={arg(name)} aria-label={any.replace(/^Any /, "")} className={`chip${arg(name) ? " on" : ""}`}>
@@ -25,6 +25,7 @@ export async function ContactFilters({ arg, clearHref }: { arg: (k: string) => s
   const opts = (vs: readonly string[]) => vs.map((v) => <option key={v} value={v}>{v}</option>);
   return (
     <form className="filters" role="search">
+      {children /* hidden inputs the page needs kept, e.g. the Drafts view */}
       <input type="search" name="q" defaultValue={arg("q")} placeholder="Search name, title, or company" aria-label="Search contacts" />
       <div className="chips">
         {chip("status", "Status", STATUSES.map((s) => <option key={s} value={s}>{label(s)}</option>))}
