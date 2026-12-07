@@ -149,14 +149,14 @@ export const TOOLS: Tool[] = [
     name: "search_contacts", description: "Find contacts. All filters are optional and combine with AND. Returns brief rows; use get_contact for notes and history.",
     inputSchema: obj({
       q: S("Text in name, title or company"), status: S("Contact status", { enum: data.STATUSES }), company_id: I("Company id"),
-      type: S("A contact type, or \"none\" for contacts without one"), scale: S("A company scale, or \"none\""),
+      type: S("A contact type, or \"none\" for contacts without one"), scale: S("A company scale, or \"none\""), priority: I("Company priority: 1 (top) to 3"),
       school: S("Exact school, case-insensitive"), connected: S("One how_connected value, e.g. \"Korean\""),
       rank: S("Title before the first comma, e.g. \"Associate\""), followup: S("due = follow-up due now; never = never messaged", { enum: ["due", "never"] }),
       limit: I("Max rows, default 100"),
     }),
     run: async (a) => {
       const rows = await data.listContacts({
-        q: str(a, "q"), status: str(a, "status"), companyId: optInt(a, "company_id") ?? undefined, type: str(a, "type"), scale: str(a, "scale"),
+        q: str(a, "q"), status: str(a, "status"), companyId: optInt(a, "company_id") ?? undefined, type: str(a, "type"), scale: str(a, "scale"), priority: optInt(a, "priority") ?? undefined,
         school: str(a, "school"), connected: str(a, "connected"), rank: str(a, "rank"), followup: str(a, "followup"),
       });
       const limit = optInt(a, "limit") ?? 100;
@@ -353,14 +353,14 @@ export const TOOLS: Tool[] = [
     name: "list_drafts", description: "Messages by view: unsent (drafts to review), later (parked drafts), or sent. Optional filters on the contact combine with AND.",
     inputSchema: obj({
       view: S("Default unsent", { enum: ["unsent", "later", "sent"] }), company_id: I("Company id"),
-      type: S("A contact type, or \"none\" for contacts without one"), scale: S("A company scale, or \"none\""),
+      type: S("A contact type, or \"none\" for contacts without one"), scale: S("A company scale, or \"none\""), priority: I("Company priority: 1 (top) to 3"),
       connected: S("One how_connected value, e.g. \"Korean\""), school: S("Exact school, case-insensitive"),
       limit: I("Max rows, default 100"),
     }),
     run: async (a) => {
       const view = (["later", "sent"].includes(str(a, "view")) ? str(a, "view") : "unsent") as data.DraftView;
       const rows = await data.listDrafts(view, {
-        companyId: optInt(a, "company_id") ?? undefined, type: str(a, "type"), scale: str(a, "scale"),
+        companyId: optInt(a, "company_id") ?? undefined, type: str(a, "type"), scale: str(a, "scale"), priority: optInt(a, "priority") ?? undefined,
         connected: str(a, "connected"), school: str(a, "school"),
       });
       return rows.slice(0, optInt(a, "limit") ?? 100).map((r) => ({ ...r.m, contact: r.name, company: r.company, to: r.email, linkedin_url: r.linkedinUrl }));
