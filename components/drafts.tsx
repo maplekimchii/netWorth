@@ -80,8 +80,8 @@ export function DraftControls({ m, to, linkedinUrl, name }: {
         <button type="button" className="btn btn-sm" disabled={pending} onClick={() => send()}>Mark sent</button>
         {!linkedin && <button type="button" className="btn btn-sm btn-ghost" disabled={pending} onClick={convert}
           title="AI rewrites this email as a short LinkedIn message">{pending ? "Working…" : "Convert to LinkedIn"}</button>}
-        {linkedin && to && <button type="button" className="btn btn-sm btn-ghost" disabled={pending} onClick={toEmail}
-          title="They have an email now: AI redrafts this as a full email">{pending ? "Working…" : "Switch to email"}</button>}
+        {linkedin && <button type="button" className="btn btn-sm btn-ghost" disabled={pending || !to} onClick={toEmail}
+          title={to ? "AI redrafts this as a full email" : "Add their email first"}>{pending ? "Working…" : "Switch to email"}</button>}
         <span className="spacer" />
         <button type="button" className="btn btn-sm btn-ghost" disabled={pending}
           title={m.later ? undefined : "Keep it, but off the Today page and the Unsent list"}
