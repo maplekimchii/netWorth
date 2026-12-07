@@ -41,7 +41,7 @@ export async function addContact(fd: FormData) {
   } catch (e) {
     go("/contacts", (e as Error).message);
   }
-  if (id === null) go("/contacts", `${s(fd, "name")} at ${s(fd, "company") || "no company"} is already saved.`);
+  if (id === null) go("/contacts", `${s(fd, "name")} at ${s(fd, "company") || "no company"}, or someone with the same LinkedIn or email, is already saved.`);
   if (s(fd, "next") === "open") go(`/contacts/${id}`);
   // Default: back to the add form, company kept, since contacts usually come in batches.
   go(`/contacts?add=1&company=${encodeURIComponent(s(fd, "company"))}`, `Added ${s(fd, "name")}.`);
@@ -49,8 +49,13 @@ export async function addContact(fd: FormData) {
 
 export async function updateContact(id: number, fd: FormData) {
   await requireUser();
-  await data.updateContact(id, s(fd, "name"), s(fd, "company"), contactFields(fd));
-  go(`/contacts/${id}`, "Saved.");
+  let error = "";
+  try {
+    await data.updateContact(id, s(fd, "name"), s(fd, "company"), contactFields(fd));
+  } catch (e) {
+    error = (e as Error).message;
+  }
+  go(`/contacts/${id}`, error || "Saved.");
 }
 
 /** Deletes the checked contacts, or every contact when the "all" button sent the form. Drafts and messages go with them. */
@@ -262,7 +267,7 @@ export async function findPeople(_prev: FindState, fd: FormData): Promise<FindSt
     const people = await ai.findPeople(company, s(fd, "focus"), await data.getProfile());
     if (!people.length) return { error: "No people found. Try a broader focus." };
     return {
-      people: await Promise.all(people.map(async (p) => ({ ...p, company, saved: await data.contactExists(p.name, company) }))),
+      people: await Promise.all(people.map(async (p) => ({ ...p, company, saved: await data.contactExists(p.name, company, p.linkedin_url ?? "") }))),
     };
   } catch (e) {
     return aiError(e);

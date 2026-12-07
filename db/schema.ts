@@ -72,7 +72,13 @@ export const contacts = pgTable("contacts", {
   location: text("location").notNull().default(""),
   attributes: jsonb("attributes").$type<Record<string, string>>().notNull().default({}),
   createdAt: createdAt(),
-});
+}, (t) => [
+  // One person per company (no company counts as one), the same rule as lib/data.ts isDup.
+  uniqueIndex("contacts_name_company_ci").on(sql`lower(${t.name})`, sql`coalesce(${t.companyId}, 0)`),
+  // A LinkedIn profile or email belongs to one contact, whatever company they're saved under.
+  uniqueIndex("contacts_linkedin_ci").on(sql`lower(substring(${t.linkedinUrl} from '/in/([^/?#]+)'))`),
+  uniqueIndex("contacts_email_ci").on(sql`lower(${t.email})`).where(sql`${t.email} <> ''`),
+]);
 
 export const emailTemplates = pgTable("email_templates", {
   id: serial("id").primaryKey(),

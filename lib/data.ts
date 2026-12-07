@@ -41,19 +41,34 @@ async function companyIdIfExists(name: string): Promise<number | null | undefine
   return row?.id; // undefined: company unknown, so no contact there can be a duplicate
 }
 
-async function isDup(name: string, companyId: number | null) {
-  const rows = await db.select({ id: contacts.id }).from(contacts).where(and(
-    sql`lower(${contacts.name}) = lower(${cleanName(name)})`,
-    sql`${contacts.companyId} is not distinct from ${companyId}`,
-  ));
+/** The profile slug the contacts_linkedin_ci index compares: ca.linkedin.com/in/Jane-Doe/ and linkedin.com/in/jane-doe match. */
+const linkedinKey = (url: typeof contacts.linkedinUrl | string) => sql`lower(substring(${url} from '/in/([^/?#]+)'))`;
+
+/** Duplicate rule, mirrored by the unique indexes on contacts: same name at the same company, or the same LinkedIn profile or email. */
+async function isDup(name: string, companyId: number | null | undefined, linkedinUrl = "", email = "") {
+  const match = or(
+    companyId === undefined ? undefined : and(
+      sql`lower(${contacts.name}) = lower(${cleanName(name)})`,
+      sql`${contacts.companyId} is not distinct from ${companyId}`,
+    ),
+    linkedinUrl.trim() ? sql`${linkedinKey(contacts.linkedinUrl)} = ${linkedinKey(linkedinUrl.trim())}` : undefined,
+    email.trim() ? sql`lower(${contacts.email}) = lower(${email.trim()})` : undefined,
+  );
+  if (!match) return false; // nothing to compare; where(undefined) would match every row
+  const rows = await db.select({ id: contacts.id }).from(contacts).where(match).limit(1);
   return rows.length > 0;
 }
 
 /** Same duplicate rule as addContact, without creating the company. */
-export async function contactExists(name: string, company = "") {
-  const coid = await companyIdIfExists(company);
-  return coid !== undefined && isDup(name, coid);
+export async function contactExists(name: string, company = "", linkedinUrl = "") {
+  return isDup(name, await companyIdIfExists(company), linkedinUrl);
 }
+
+/** Postgres unique_violation, from either driver (drizzle wraps it in `cause`). */
+const isUniqueViolation = (e: unknown) => {
+  const err = e as { code?: string; cause?: { code?: string } };
+  return err?.code === "23505" || err?.cause?.code === "23505";
+};
 
 export const CONTACT_TEXT_FIELDS = [
   "title", "email", "linkedinUrl", "howConnected", "notes", "type", "team", "track", "school", "program", "location", "gender",
@@ -94,13 +109,13 @@ function contactValues(f: ContactFields) {
   } as Record<(typeof CONTACT_TEXT_FIELDS)[number], string> & { gradYear: number | null; attributes?: Record<string, string> };
 }
 
-/** Returns the new id, or null when the same person at the same company is already saved. */
+/** Returns the new id, or null when they're already saved (see isDup). */
 export async function addContact(name: string, source: Source, company = "", fields: ContactFields = {}) {
   const n = cleanName(name);
   if (!n) throw new Error("A contact needs a name.");
   const companyId = await getOrCreateCompany(company);
-  if (await isDup(n, companyId)) return null;
   const values = contactValues(fields);
+  if (await isDup(n, companyId, values.linkedinUrl, values.email)) return null;
   // No type given: use the most common one among people already at this company.
   if (!values.type && companyId) {
     const [top] = await db.select({ type: contacts.type }).from(contacts)
@@ -108,15 +123,25 @@ export async function addContact(name: string, source: Source, company = "", fie
       .groupBy(contacts.type).orderBy(sql`count(*) desc`).limit(1);
     values.type = top?.type ?? "";
   }
-  const [row] = await db.insert(contacts)
-    .values({ name: n, source, companyId, ...values }).returning({ id: contacts.id });
-  return row.id;
+  try {
+    const [row] = await db.insert(contacts)
+      .values({ name: n, source, companyId, ...values }).returning({ id: contacts.id });
+    return row.id;
+  } catch (e) {
+    if (isUniqueViolation(e)) return null; // saved by a concurrent request since the check
+    throw e;
+  }
 }
 
 export async function updateContact(id: number, name: string, company: string, fields: ContactFields) {
-  await db.update(contacts)
-    .set({ name: cleanName(name), companyId: await getOrCreateCompany(company), ...contactValues(fields) })
-    .where(eq(contacts.id, id));
+  try {
+    await db.update(contacts)
+      .set({ name: cleanName(name), companyId: await getOrCreateCompany(company), ...contactValues(fields) })
+      .where(eq(contacts.id, id));
+  } catch (e) {
+    if (isUniqueViolation(e)) throw new Error("Another contact already has this name at this company, or the same LinkedIn or email.");
+    throw e;
+  }
 }
 
 /** Delete companies (all when `ids` is null). Their contacts stay, without a company; their applications go. */

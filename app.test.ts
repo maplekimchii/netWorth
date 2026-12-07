@@ -82,6 +82,21 @@ describe("data rules", () => {
     expect(await data.addContact("jane doe", "paste")).toBeNull();
   });
 
+  it("skips the same LinkedIn profile or email at another company, and the database enforces every rule", async () => {
+    const jane = (await data.addContact("Jane Doe", "paste", "RBC", { linkedinUrl: "https://www.linkedin.com/in/jane-doe/", email: "jane@rbc.com" }))!;
+    expect(await data.addContact("Jane Doe", "paste", "TD", { linkedinUrl: "https://ca.linkedin.com/in/Jane-Doe?trk=x" })).toBeNull();
+    expect(await data.addContact("J. Doe", "paste", "TD", { email: "JANE@rbc.com" })).toBeNull();
+    expect(await data.contactExists("Someone", "", "linkedin.com/in/jane-doe")).toBe(true);
+    // Editing into a duplicate is refused with a readable error.
+    const bo = (await data.addContact("Bo Wu", "paste", "RBC"))!;
+    await expect(data.updateContact(bo, "jane doe", "rbc", {})).rejects.toThrow("Another contact already has");
+    // Writes that skip the app check (a race) still can't create a duplicate.
+    const [{ id: rbc }] = await db.select({ id: schema.companies.id }).from(schema.companies).where(sql`name = 'RBC'`);
+    await expect(db.insert(schema.contacts).values({ name: "JANE DOE", source: "paste", companyId: rbc })).rejects.toThrow();
+    await expect(db.insert(schema.contacts).values({ name: "X", source: "paste", email: "jane@RBC.com" })).rejects.toThrow();
+    expect(jane).toBeTruthy();
+  });
+
   it("requires a name", async () => {
     await expect(data.addContact("   ", "paste")).rejects.toThrow("needs a name");
   });

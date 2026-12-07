@@ -1,0 +1,3 @@
+CREATE UNIQUE INDEX "contacts_name_company_ci" ON "contacts" USING btree (lower("name"),coalesce("company_id", 0));--> statement-breakpoint
+CREATE UNIQUE INDEX "contacts_linkedin_ci" ON "contacts" USING btree (lower(substring("linkedin_url" from '/in/([^/?#]+)')));--> statement-breakpoint
+CREATE UNIQUE INDEX "contacts_email_ci" ON "contacts" USING btree (lower("email")) WHERE "contacts"."email" <> '';
