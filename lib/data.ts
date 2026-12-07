@@ -148,7 +148,7 @@ export async function getContact(id: number) {
 /** Type filter: a TYPES value, or "none" for contacts with no type yet. */
 export type ContactFilter = {
   status?: string; companyId?: number; source?: string; q?: string; type?: string;
-  scale?: string; rank?: string; school?: string; connected?: string; followup?: string;
+  scale?: string; priority?: number; rank?: string; school?: string; connected?: string; followup?: string;
 };
 
 /** "Managing Director, Head of Tech" → "Managing Director", the same rank the graph groups by. */
@@ -166,6 +166,7 @@ function contactWhere(f: ContactFilter): SQL[] {
   else if (f.type && (TYPES as readonly string[]).includes(f.type)) where.push(eq(contacts.type, f.type));
   if (f.scale === "none") where.push(sql`coalesce(${companies.scale}, '') = ''`);
   else if (f.scale) where.push(eq(companies.scale, f.scale));
+  if (f.priority) where.push(eq(companies.priority, f.priority));
   if (f.rank) where.push(sql`${rankOf} = lower(${f.rank})`);
   if (f.school) where.push(sql`lower(trim(${contacts.school})) = lower(${f.school})`);
   // "How connected" holds several values ("Waterloo alum, Korean"); match any one of them.

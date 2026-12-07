@@ -110,6 +110,8 @@ describe("data rules", () => {
     expect(await names({})).toEqual(["Bo Wu", "Jane Doe"]);
     expect(await names({ scale: "Big 6 (Canada)" })).toEqual(["Jane Doe"]);
     expect(await names({ connected: "korean" })).toEqual(["Jane Doe"]);
+    await db.update(schema.companies).set({ priority: 1 }).where(sql`name = 'RBC'`);
+    expect(await names({ priority: 1 })).toEqual(["Jane Doe"]);
     expect(await names({ companyId: (await data.getContact(bo))!.companyId! })).toEqual(["Bo Wu"]);
   });
 
