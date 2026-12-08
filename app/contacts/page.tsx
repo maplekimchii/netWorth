@@ -29,7 +29,7 @@ export default async function Contacts({ searchParams }: PageProps<"/contacts">)
           {/* Keyed on the flash so each save remounts with fresh fields and focus back on Name. */}
           <form key={arg("flash")} action={addContact} className="card-body">
             <input type="hidden" name="source" value="paste" />
-            <ContactFormFields v={{ company: arg("company") }} focus={!!arg("add")} />
+            <ContactFormFields v={{ company: arg("company") }} notes focus={!!arg("add")} />
             <ContactSuggestions />
             <div className="form-actions">
               <button className="btn btn-primary">Save and add another</button>
