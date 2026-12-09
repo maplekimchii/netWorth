@@ -4,7 +4,7 @@ import { db } from "@/db";
 import {
   applications, companies, contactSource, contactStatus, appStatus, contacts, emailTemplates, messageChannel, messages, profile,
 } from "@/db/schema";
-import { addDays, detectEmailFormat, today, TRACKS, TYPES, TZ } from "./format";
+import { addDays, detectEmailFormat, quoteEmail, replyThread, today, TRACKS, TYPES, TZ } from "./format";
 import type { Profile } from "./templating";
 
 /** Template lists sort by kind, then by the leading number in the name ("10." after "9."), then name. */
@@ -338,6 +338,18 @@ export async function setLater(messageId: number, later: boolean) {
   await db.update(messages).set({ later }).where(and(eq(messages.id, messageId), isNull(messages.sentAt)));
 }
 
+/** For an unsent follow-up email: the earlier email it replies to, quoted, to paste under it. Null when it starts a new thread. */
+export async function replyQuote(messageId: number) {
+  const [m] = await db.select().from(messages).where(eq(messages.id, messageId));
+  if (!m || m.sentAt || m.kind !== "followup" || m.channel !== "email") return null;
+  const prior = await db.select().from(messages)
+    .where(and(eq(messages.contactId, m.contactId), sql`${messages.id} < ${m.id}`)).orderBy(asc(messages.id));
+  const thread = replyThread(prior);
+  if (!thread) return null;
+  const [c, p] = await Promise.all([getContact(m.contactId), getProfile()]);
+  return quoteEmail(thread, p.name || "Me", c!.email ? `${c!.name} <${c!.email}>` : c!.name);
+}
+
 export type DraftView = "unsent" | "later" | "sent";
 
 export async function listDrafts(view: DraftView = "unsent", f: ContactFilter = {}) {
@@ -402,6 +414,7 @@ export async function todayView(day = today()) {
   const due = await db.select({
     c: contacts, company: companies.name,
     daysLate: sql<number>`(${day}::date - ${contacts.nextFollowupDate})`.mapWith(Number),
+    lastSent: sql<string | null>`(select max(${messages.sentAt}) from ${messages} where ${messages.contactId} = ${contacts.id})`,
   }).from(contacts).leftJoin(companies, eq(companies.id, contacts.companyId))
     .where(and(eq(contacts.status, "sent"), sql`${contacts.nextFollowupDate} <= ${day}::date`))
     .orderBy(contacts.nextFollowupDate);
@@ -417,7 +430,7 @@ export async function todayView(day = today()) {
       sql`${localDate(sql`${applications.updatedAt}`)} <= ${addDays(day, -14)}::date`))
     .orderBy(applications.updatedAt);
   return {
-    due: due.map((r) => ({ ...r.c, company: r.company, daysLate: r.daysLate })),
+    due: due.map((r) => ({ ...r.c, company: r.company, daysLate: r.daysLate, lastSent: r.lastSent && new Date(r.lastSent) })),
     unsent,
     staleApps: staleApps.map((r) => ({ ...r.a, company: r.company })),
   };

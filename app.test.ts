@@ -174,6 +174,20 @@ describe("data rules", () => {
     const due = (await data.todayView("2026-10-16")).due;
     expect(due.map((r) => r.id)).toEqual([cid]);
     expect(due[0].daysLate).toBe(0);
+    expect(due[0].lastSent?.toISOString()).toBe("2026-10-11T09:00:00.000Z");
+  });
+
+  it("quotes the unanswered email under a follow-up draft, and nothing once they replied", async () => {
+    await run(sql`update profile set name = 'Sean Kim'`);
+    const { cid, mid } = await sentContact();
+    await data.updateContact(cid, "Jane Doe", "Stripe", { email: "jane@stripe.com" });
+    const nudge = await data.recordDraft(cid, "followup", "Re: Hi", "Bump");
+    const quote = (await data.replyQuote(nudge))!;
+    expect(quote).toContain("From: Sean Kim\nSent: Thursday, October 1, 2026");
+    expect(quote).toContain("To: Jane Doe <jane@stripe.com>\nSubject: Hi\n\nBody");
+    expect(await data.replyQuote(mid)).toBeNull(); // sent messages get no quote
+    await data.markReplied(mid);
+    expect(await data.replyQuote(nudge)).toBeNull();
   });
 
   it("deletes companies, keeping their contacts, and clears out unused ones", async () => {
@@ -376,6 +390,17 @@ describe("ai", () => {
   const profile = { name: "Alex Lee", program: "CS", targetRoles: "Product, eng", voiceSamples: "hey!", story: "", resumeText: "", followupDays: 5, pitchGeneric: "", pitchInfra: "", pitchTech: "", pitchBanking: "", pitchInvesting: "", pitchMarkets: "" };
   const contact = { name: "Cher", title: "", company: "Stripe", howConnected: "", notes: "", gender: "", location: "" };
 
+  it("sends a no-reply follow-up as a reply in the earlier email's thread, and a follow-up after a reply as a new one", async () => {
+    const tpl = { name: "9. Nudge", kind: "followup" as const, subject: "Following up - {my_name}", body: "Hi {first_name}, bumping this." };
+    const sentAt = new Date("2026-10-01T13:00:00Z");
+    const first = { subject: "Waterloo student", body: "Hi Cher", sentAt, channel: "email" };
+    expect((await ai.draft(tpl, profile, contact, null, [first])).subject).toBe("Re: Waterloo student");
+    const nudged = [first, { subject: "Re: Waterloo student", body: "Bump", sentAt, channel: "email" }];
+    expect((await ai.draft(tpl, profile, contact, null, nudged)).subject).toBe("Re: Waterloo student");
+    expect((await ai.draft(tpl, profile, contact, null, [{ ...first, repliedAt: sentAt }])).subject).toBe("Following up - Alex Lee");
+    expect((await ai.draft(tpl, profile, contact, null, [{ ...first, channel: "linkedin" }])).subject).toBe("Following up - Alex Lee");
+  });
+
   it("fills data first, then sends only the slots to the AI", async () => {
     process.env.OPENAI_API_KEY = "test";
     openaiReply = '{"hook": "Loved your talk."}';
@@ -392,7 +417,7 @@ describe("ai", () => {
   it("tells the AI a follow-up is a follow-up and when I last wrote", () => {
     const prior = [{ subject: "Hi", body: "", sentAt: new Date("2026-10-01T14:00:00Z") }];
     expect(ai.occasion({ name: "Nudge", kind: "followup" }, contact, prior))
-      .toBe('follow-up; I emailed Cher on Oct 1 and have had no reply (template "Nudge")');
+      .toBe('follow-up; I emailed Cher on Oct 1 and have had no reply; it goes as a reply in that same email thread, with my earlier email quoted below it (template "Nudge")');
   });
 
   it("greets VPs and above by honorific from their gender, others by first name", async () => {

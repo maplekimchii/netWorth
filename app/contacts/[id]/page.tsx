@@ -8,7 +8,7 @@ import { ContactSuggestions } from "@/components/filters";
 import { ContactDetails, ContactFormFields } from "@/components/ui";
 import { db } from "@/db";
 import { emailTemplates, messages } from "@/db/schema";
-import { defaultChannel, getContact, STATUSES, TEMPLATE_ORDER } from "@/lib/data";
+import { defaultChannel, getContact, replyQuote, STATUSES, TEMPLATE_ORDER } from "@/lib/data";
 import { pickTemplate } from "@/lib/templating";
 import { niceDate } from "@/lib/format";
 import { requireUser } from "@/lib/session";
@@ -25,6 +25,7 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
       .from(emailTemplates).orderBy(...TEMPLATE_ORDER),
   ]);
   const preferred = pickTemplate(c, msgs, tpls);
+  const quotes = new Map(await Promise.all(msgs.filter((m) => !m.sentAt).map(async (m) => [m.id, await replyQuote(m.id)] as const)));
   const latestId = msgs.at(-1)?.id;
 
   return (
@@ -64,7 +65,7 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
                         {m.repliedAt && ` · replied ${niceDate(m.repliedAt)}`}
                       </div>
                       {m.sentAt ? <details><summary>Show email</summary><pre>{m.body}</pre></details>
-                        : <DraftControls m={m} to={c.email} linkedinUrl={c.linkedinUrl} name={c.name} />}
+                        : <DraftControls m={m} to={c.email} linkedinUrl={c.linkedinUrl} name={c.name} quote={quotes.get(m.id)} />}
                       {m.sentAt && (
                         <div className="row actions">
                           {latest && !m.repliedAt && <form className="inline" action={markReplied.bind(null, m.id)}><button className="btn btn-sm">Mark replied</button></form>}

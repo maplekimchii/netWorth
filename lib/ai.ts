@@ -4,7 +4,7 @@ import {
   AIError, applySlots, dataValues, extractSlots, fillData, parseJson, type Profile,
   EDIT_MARKER,
 } from "./templating";
-import { ALL_SCALES, LINKEDIN_LIMIT, TYPES, TZ } from "./format";
+import { ALL_SCALES, LINKEDIN_LIMIT, replyThread, reSubject, TYPES, TZ } from "./format";
 
 const MODEL = process.env.OPENAI_MODEL || "gpt-6.1-terra";
 
@@ -135,7 +135,7 @@ export type DraftContact = {
   name: string; title: string; company: string | null; howConnected: string; notes: string; gender: string; location: string; type?: string;
 };
 export type DraftCompany = { name: string; notes: string; news: string; scale?: string } | null;
-export type PriorMessage = { subject: string; body: string; sentAt: Date | null; channel?: string };
+export type PriorMessage = { subject: string; body: string; sentAt: Date | null; repliedAt?: Date | null; channel?: string };
 export type Channel = "email" | "linkedin";
 
 function context(p: Profile, c: DraftContact, co: DraftCompany, prior: PriorMessage[]) {
@@ -190,7 +190,8 @@ export function occasion(template: { name: string; kind: string }, contact: { na
   const last = lastMsg?.sentAt;
   const when = last ? ` on ${last.toLocaleDateString("en-US", { timeZone: TZ, month: "short", day: "numeric" })}` : "";
   const did = lastMsg?.channel === "linkedin" ? `messaged ${contact.name} on LinkedIn` : `emailed ${contact.name}`;
-  return `follow-up; I ${did}${when} and have had no reply (template "${template.name}")`;
+  const reply = lastMsg?.channel !== "linkedin" && replyThread(prior) ? "; it goes as a reply in that same email thread, with my earlier email quoted below it" : "";
+  return `follow-up; I ${did}${when} and have had no reply${reply} (template "${template.name}")`;
 }
 
 export type ChatTurn = { role: "me" | "ai"; text: string };
@@ -245,7 +246,9 @@ export async function draft(
     subject = applySlots(subject, filled);
     body = applySlots(body, filled);
   }
-  return channel === "linkedin" ? { subject: "", body: await toLinkedin({ subject, body }, profile, contact) } : { subject, body };
+  if (channel === "linkedin") return { subject: "", body: await toLinkedin({ subject, body }, profile, contact) };
+  const thread = template.kind === "followup" ? replyThread(prior) : undefined;
+  return { subject: thread ? reSubject(thread.subject) : subject, body };
 }
 
 
