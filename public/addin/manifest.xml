@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- netWorth Outlook add-in: a "Reply with draft" button on an open email. Sideload it from
+     https://aka.ms/olksideload > My add-ins > Add a custom add-in > Add from File. Needs no Entra app or admin consent.
+     URLs point at production; change them all to test another deployment. -->
+<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0" xmlns:mailappor="http://schemas.microsoft.com/office/mailappversionoverrides/1.0"
+  xsi:type="MailApp">
+  <Id>9EC210E7-3DF4-4D94-A3C0-ABF61FBF8576</Id>
+  <Version>1.0.0.0</Version>
+  <ProviderName>netWorth</ProviderName>
+  <DefaultLocale>en-US</DefaultLocale>
+  <DisplayName DefaultValue="netWorth"/>
+  <Description DefaultValue="Reply to an email with your netWorth follow-up draft, in the same thread."/>
+  <IconUrl DefaultValue="https://net-worth-sable-two.vercel.app/addin/icon-64.png"/>
+  <HighResolutionIconUrl DefaultValue="https://net-worth-sable-two.vercel.app/addin/icon-128.png"/>
+  <SupportUrl DefaultValue="https://net-worth-sable-two.vercel.app/"/>
+  <AppDomains>
+    <AppDomain>https://net-worth-sable-two.vercel.app</AppDomain>
+  </AppDomains>
+  <Hosts>
+    <Host Name="Mailbox"/>
+  </Hosts>
+  <Requirements>
+    <Sets>
+      <Set Name="Mailbox" MinVersion="1.1"/>
+    </Sets>
+  </Requirements>
+  <!-- Required for validation; VersionOverrides below is what modern Outlook uses. -->
+  <FormSettings>
+    <Form xsi:type="ItemRead">
+      <DesktopSettings>
+        <SourceLocation DefaultValue="https://net-worth-sable-two.vercel.app/addin/taskpane.html"/>
+        <RequestedHeight>250</RequestedHeight>
+      </DesktopSettings>
+    </Form>
+  </FormSettings>
+  <Permissions>ReadItem</Permissions>
+  <Rule xsi:type="RuleCollection" Mode="Or">
+    <Rule xsi:type="ItemIs" ItemType="Message" FormType="Read"/>
+  </Rule>
+  <VersionOverrides xmlns="http://schemas.microsoft.com/office/mailappversionoverrides" xsi:type="VersionOverridesV1_0">
+    <VersionOverrides xmlns="http://schemas.microsoft.com/office/mailappversionoverrides/1.1" xsi:type="VersionOverridesV1_1">
+      <Requirements>
+        <bt:Sets DefaultMinVersion="1.6">
+          <bt:Set Name="Mailbox"/>
+        </bt:Sets>
+      </Requirements>
+      <Hosts>
+        <Host xsi:type="MailHost">
+          <DesktopFormFactor>
+            <ExtensionPoint xsi:type="MessageReadCommandSurface">
+              <OfficeTab id="TabDefault">
+                <Group id="netWorthGroup">
+                  <Label resid="groupLabel"/>
+                  <Control xsi:type="Button" id="netWorthReplyButton">
+                    <Label resid="buttonLabel"/>
+                    <Supertip>
+                      <Title resid="buttonLabel"/>
+                      <Description resid="buttonTip"/>
+                    </Supertip>
+                    <Icon>
+                      <bt:Image size="16" resid="icon16"/>
+                      <bt:Image size="32" resid="icon32"/>
+                      <bt:Image size="80" resid="icon80"/>
+                    </Icon>
+                    <Action xsi:type="ShowTaskpane">
+                      <SourceLocation resid="taskpaneUrl"/>
+                    </Action>
+                  </Control>
+                </Group>
+              </OfficeTab>
+            </ExtensionPoint>
+          </DesktopFormFactor>
+        </Host>
+      </Hosts>
+      <Resources>
+        <bt:Images>
+          <bt:Image id="icon16" DefaultValue="https://net-worth-sable-two.vercel.app/addin/icon-16.png"/>
+          <bt:Image id="icon32" DefaultValue="https://net-worth-sable-two.vercel.app/addin/icon-32.png"/>
+          <bt:Image id="icon80" DefaultValue="https://net-worth-sable-two.vercel.app/addin/icon-80.png"/>
+        </bt:Images>
+        <bt:Urls>
+          <bt:Url id="taskpaneUrl" DefaultValue="https://net-worth-sable-two.vercel.app/addin/taskpane.html"/>
+        </bt:Urls>
+        <bt:ShortStrings>
+          <bt:String id="groupLabel" DefaultValue="netWorth"/>
+          <bt:String id="buttonLabel" DefaultValue="Reply with draft"/>
+        </bt:ShortStrings>
+        <bt:LongStrings>
+          <bt:String id="buttonTip" DefaultValue="Opens a reply to this email with your netWorth draft for this person, in the same thread."/>
+        </bt:LongStrings>
+      </Resources>
+    </VersionOverrides>
+  </VersionOverrides>
+</OfficeApp>
