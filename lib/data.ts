@@ -315,6 +315,23 @@ export async function deleteDraft(messageId: number) {
     .where(and(eq(contacts.id, m.contactId), eq(contacts.status, "drafted")));
 }
 
+/** Delete any message, sent ones included. After a sent one, an open contact's status, follow-up date and
+ * follow-up count are rebuilt from what's left, as if the deleted message never went out. */
+export async function deleteMessage(messageId: number) {
+  const [m] = await db.select({ sentAt: messages.sentAt }).from(messages).where(eq(messages.id, messageId));
+  if (!m) return;
+  if (!m.sentAt) return deleteDraft(messageId);
+  const [{ contactId }] = await db.delete(messages).where(eq(messages.id, messageId)).returning({ contactId: messages.contactId });
+  const left = await db.select({ kind: messages.kind, sentAt: messages.sentAt }).from(messages).where(eq(messages.contactId, contactId));
+  const sent = left.filter((x) => x.sentAt);
+  const last = sent.reduce<Date | null>((d, x) => (!d || x.sentAt! > d ? x.sentAt! : d), null);
+  await db.update(contacts).set({
+    status: left.some((x) => !x.sentAt) ? "drafted" : last ? "sent" : "to_contact",
+    nextFollowupDate: last ? await followupDue(today(last)) : null,
+    followupCount: sent.filter((x) => x.kind === "followup").length,
+  }).where(and(eq(contacts.id, contactId), inArray(contacts.status, OPEN)));
+}
+
 /** Unsent drafts, newest first; or with `sent`, sent emails, most recently sent first. */
 /** Park an unsent draft in Later, or bring it back. */
 export async function setLater(messageId: number, later: boolean) {

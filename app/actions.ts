@@ -153,6 +153,12 @@ export async function deleteDraft(messageId: number) {
   refresh();
 }
 
+export async function deleteMessage(messageId: number) {
+  await requireUser();
+  await data.deleteMessage(messageId);
+  refresh();
+}
+
 export async function setLater(messageId: number, later: boolean) {
   await requireUser();
   await data.setLater(messageId, later);
@@ -166,6 +172,7 @@ const BULK = {
   sent: { run: (id: number) => data.markSent(id), done: "Marked sent:" },
   replied: { run: (id: number) => data.markReplied(id), done: "Marked replied:" },
   unsend: { run: data.markUnsent, done: "Moved back to drafts:" },
+  deleteSent: { run: data.deleteMessage, done: "Deleted" },
 } as const;
 
 /** Drafts page bulk bar: one action on every ticked message. */

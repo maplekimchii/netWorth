@@ -115,6 +115,21 @@ describe("data rules", () => {
     expect((await data.listDrafts()).map((d) => d.m.id)).toEqual([mid]);
   });
 
+  it("deleting a sent message rebuilds the contact's status and follow-up from what's left", async () => {
+    const cid = (await data.addContact("Jane Doe", "paste", "Stripe"))!;
+    const first = await data.recordDraft(cid, "initial", "Hi", "Body");
+    await data.markSent(first, new Date("2026-10-01T09:00:00Z"));
+    const nudge = await data.recordDraft(cid, "followup", "Re: Hi", "Nudge");
+    await data.markSent(nudge, new Date("2026-10-08T09:00:00Z"));
+    const state = async () => { const c = (await data.getContact(cid))!; return [c.status, c.nextFollowupDate, c.followupCount]; };
+    expect(await state()).toEqual(["sent", "2026-10-13", 1]);
+    await data.deleteMessage(nudge);
+    expect(await state()).toEqual(["sent", "2026-10-06", 0]);
+    await data.deleteMessage(first);
+    expect(await state()).toEqual(["to_contact", null, 0]);
+    expect(await data.listDrafts("sent")).toHaveLength(0);
+  });
+
   it("filters drafts by the contact and their company", async () => {
     const jane = (await data.addContact("Jane Doe", "paste", "RBC", { howConnected: "Waterloo alum, Korean" }))!;
     const bo = (await data.addContact("Bo Wu", "paste", "Figma"))!;
