@@ -32,6 +32,7 @@ export default async function Today() {
                     <Link className="title" href={`/contacts/${c.id}`}>{c.name}</Link>
                     <div className="sub">
                       {c.title || "Title unknown"}{c.company && ` · ${c.company}`}
+                      {c.lastSent && ` · last emailed ${niceDate(c.lastSent)}`}
                       {c.followupCount > 0 && ` · ${plural(c.followupCount, "follow-up")} sent`}
                     </div>
                   </div>

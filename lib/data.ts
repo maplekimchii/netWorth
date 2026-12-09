@@ -402,6 +402,7 @@ export async function todayView(day = today()) {
   const due = await db.select({
     c: contacts, company: companies.name,
     daysLate: sql<number>`(${day}::date - ${contacts.nextFollowupDate})`.mapWith(Number),
+    lastSent: sql<string | null>`(select max(${messages.sentAt}) from ${messages} where ${messages.contactId} = ${contacts.id})`,
   }).from(contacts).leftJoin(companies, eq(companies.id, contacts.companyId))
     .where(and(eq(contacts.status, "sent"), sql`${contacts.nextFollowupDate} <= ${day}::date`))
     .orderBy(contacts.nextFollowupDate);
@@ -417,7 +418,7 @@ export async function todayView(day = today()) {
       sql`${localDate(sql`${applications.updatedAt}`)} <= ${addDays(day, -14)}::date`))
     .orderBy(applications.updatedAt);
   return {
-    due: due.map((r) => ({ ...r.c, company: r.company, daysLate: r.daysLate })),
+    due: due.map((r) => ({ ...r.c, company: r.company, daysLate: r.daysLate, lastSent: r.lastSent ? new Date(r.lastSent) : null })),
     unsent,
     staleApps: staleApps.map((r) => ({ ...r.a, company: r.company })),
   };

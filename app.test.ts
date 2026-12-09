@@ -174,6 +174,7 @@ describe("data rules", () => {
     const due = (await data.todayView("2026-10-16")).due;
     expect(due.map((r) => r.id)).toEqual([cid]);
     expect(due[0].daysLate).toBe(0);
+    expect(due[0].lastSent?.toISOString()).toBe("2026-10-11T09:00:00.000Z");
   });
 
   it("deletes companies, keeping their contacts, and clears out unused ones", async () => {
