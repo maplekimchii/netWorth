@@ -430,7 +430,7 @@ export async function todayView(day = today()) {
       sql`${localDate(sql`${applications.updatedAt}`)} <= ${addDays(day, -14)}::date`))
     .orderBy(applications.updatedAt);
   return {
-    due: due.map((r) => ({ ...r.c, company: r.company, daysLate: r.daysLate, lastSent: r.lastSent && new Date(r.lastSent) })),
+    due: due.map((r) => ({ ...r.c, company: r.company, daysLate: r.daysLate, lastSent: r.lastSent ? new Date(r.lastSent) : null })),
     unsent,
     staleApps: staleApps.map((r) => ({ ...r.a, company: r.company })),
   };
