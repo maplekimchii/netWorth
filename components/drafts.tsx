@@ -13,9 +13,8 @@ import { OpenInLinkedin, OpenInOutlook } from "./client";
 const noop = () => () => {};
 
 /** An email draft sends through Outlook (or LinkedIn) and can be converted; a LinkedIn draft has no subject. */
-export function DraftControls({ m, to, linkedinUrl, name, quote }: {
+export function DraftControls({ m, to, linkedinUrl, name }: {
   m: { id: number; subject: string; body: string; channel: "email" | "linkedin"; later: boolean }; to: string; linkedinUrl: string; name: string;
-  quote?: string | null; // earlier email this follow-up replies to (lib/data.ts replyQuote); pasted under the body
 }) {
   const [channel, setChannel] = useState(m.channel);
   const [subject, setSubject] = useState(m.subject);
@@ -76,7 +75,7 @@ export function DraftControls({ m, to, linkedinUrl, name, quote }: {
           {pending ? "Saving…" : dirty ? "Save" : "Saved"}
         </button>
         {/* Opening Outlook or LinkedIn counts as sending: it saves and marks the draft sent in one click. */}
-        {!linkedin && <span onClick={() => send("email")}><OpenInOutlook to={to} subject={subject} body={quote ? `${body}\n\n${quote}` : body} /></span>}
+        {!linkedin && <span onClick={() => send("email")}><OpenInOutlook to={to} subject={subject} body={body} /></span>}
         <span onClick={() => send("linkedin")}><OpenInLinkedin url={linkedinUrl} name={name} body={body} primary={linkedin} /></span>
         <button type="button" className="btn btn-sm" disabled={pending} onClick={() => send()}>Mark sent</button>
         {!linkedin && <button type="button" className="btn btn-sm btn-ghost" disabled={pending} onClick={convert}

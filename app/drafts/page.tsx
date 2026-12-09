@@ -7,7 +7,7 @@ import { ContactFilters, contactFilter, FILTER_KEYS } from "@/components/filters
 import { ContactDetails, FollowupActions, Pill } from "@/components/ui";
 import { db } from "@/db";
 import { companies } from "@/db/schema";
-import { getContact, listDrafts, replyQuote, type DraftView } from "@/lib/data";
+import { getContact, listDrafts, type DraftView } from "@/lib/data";
 import { niceDate, plural } from "@/lib/format";
 import { requireUser } from "@/lib/session";
 
@@ -43,7 +43,6 @@ export default async function Drafts({ searchParams }: PageProps<"/drafts">) {
   const sel = drafts.find((d) => d.m.id === id) ?? drafts[0];
   const c = sel ? await getContact(sel.m.contactId) : null;
   const [co] = c?.companyId ? await db.select().from(companies).where(eq(companies.id, c.companyId)) : [];
-  const quote = sel && !sent ? await replyQuote(sel.m.id) : null;
 
   return (
     <>
@@ -109,7 +108,7 @@ export default async function Drafts({ searchParams }: PageProps<"/drafts">) {
                 </>
               ) : (
                 // key resets the editor when switching drafts
-                <DraftControls key={sel.m.id} m={sel.m} to={sel.email} linkedinUrl={sel.linkedinUrl} name={sel.name} quote={quote} />
+                <DraftControls key={sel.m.id} m={sel.m} to={sel.email} linkedinUrl={sel.linkedinUrl} name={sel.name} />
               )}
             </div>
           </section>

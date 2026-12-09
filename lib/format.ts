@@ -40,23 +40,6 @@ export function composeUrl(to: string, subject: string, body: string): string {
   return `https://outlook.office.com/mail/deeplink/compose?${q.toString().replaceAll("+", "%20")}`;
 }
 
-type ThreadMsg = { subject: string; body: string; sentAt: Date | null; repliedAt?: Date | null; channel?: string };
-
-/** The email a no-reply follow-up should answer: the latest sent email, if it got no reply. A follow-up to it goes
- * as a reply in that thread ("Re: …", earlier email quoted) so it bumps the original instead of starting a new one. */
-export function replyThread<T extends ThreadMsg>(prior: T[]): T | undefined {
-  const last = prior.filter((m) => m.sentAt && m.channel !== "linkedin").at(-1);
-  return last && !last.repliedAt ? last : undefined;
-}
-
-export const reSubject = (subject: string) => `Re: ${subject.replace(/^(\s*re:\s*)+/i, "")}`;
-
-/** The earlier email quoted under a reply, laid out like Outlook's own reply header. */
-export function quoteEmail(m: ThreadMsg, from: string, to: string) {
-  const sent = m.sentAt!.toLocaleString("en-US", { timeZone: TZ, dateStyle: "full", timeStyle: "short" });
-  return ["________________________________", `From: ${from}`, `Sent: ${sent}`, `To: ${to}`, `Subject: ${m.subject}`, "", m.body].join("\n");
-}
-
 /** LinkedIn message length cap: fits a connection request note (300 characters with Premium; free accounts get 200). */
 export const LINKEDIN_LIMIT = 300;
 
