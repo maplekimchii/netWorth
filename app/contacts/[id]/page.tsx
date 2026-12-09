@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { asc, eq } from "drizzle-orm";
-import { markReplied, setStatus, updateContact } from "@/app/actions";
-import { StatusSelect } from "@/components/client";
+import { deleteMessage, markReplied, setStatus, updateContact } from "@/app/actions";
+import { ConfirmButton, StatusSelect } from "@/components/client";
 import { DraftControls } from "@/components/drafts";
 import { ContactSuggestions } from "@/components/filters";
 import { ContactDetails, ContactFormFields } from "@/components/ui";
@@ -65,9 +65,12 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
                       </div>
                       {m.sentAt ? <details><summary>Show email</summary><pre>{m.body}</pre></details>
                         : <DraftControls m={m} to={c.email} linkedinUrl={c.linkedinUrl} name={c.name} />}
-                      {latest && !m.repliedAt && (
+                      {m.sentAt && (
                         <div className="row actions">
-                          <form className="inline" action={markReplied.bind(null, m.id)}><button className="btn btn-sm">Mark replied</button></form>
+                          {latest && !m.repliedAt && <form className="inline" action={markReplied.bind(null, m.id)}><button className="btn btn-sm">Mark replied</button></form>}
+                          <form className="inline" action={deleteMessage.bind(null, m.id)}>
+                            <ConfirmButton className="btn btn-sm btn-ghost" confirm="Delete this message from history? This can't be undone.">Delete</ConfirmButton>
+                          </form>
                         </div>
                       )}
                     </li>

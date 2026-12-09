@@ -456,6 +456,12 @@ export const TOOLS: Tool[] = [
     run: async (a) => { await data.deleteDraft(int(a, "message_id")); return { ok: true }; },
   },
   {
+    name: "delete_message", description: "Permanently delete a sent message from history (or an unsent draft). The contact's status, follow-up date and follow-up count are rebuilt from the messages left. Confirm with the user first.",
+    inputSchema: obj({ message_id: I("Message id") }, ["message_id"]),
+    writes: true,
+    run: async (a) => { await data.deleteMessage(int(a, "message_id")); return { ok: true }; },
+  },
+  {
     name: "set_draft_later", description: "Park an unsent draft in Drafts › Later (off the Today page), or bring it back.",
     inputSchema: obj({ message_id: I("Message id"), later: B("true = park, false = back to unsent") }, ["message_id", "later"]),
     writes: true,

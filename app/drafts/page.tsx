@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { eq } from "drizzle-orm";
-import { bulkDrafts, markReplied, markUnsent } from "@/app/actions";
-import { BulkBar } from "@/components/client";
+import { bulkDrafts, deleteMessage, markReplied, markUnsent } from "@/app/actions";
+import { BulkBar, ConfirmButton } from "@/components/client";
 import { DraftControls } from "@/components/drafts";
 import { ContactFilters, contactFilter, FILTER_KEYS } from "@/components/filters";
 import { ContactDetails, FollowupActions, Pill } from "@/components/ui";
@@ -18,7 +18,8 @@ const BULK_ACTIONS: Record<DraftView, { op: string; label: string; confirm?: str
   unsent: [{ op: "sent", label: "Mark sent" }, { op: "later", label: "Later" }, DELETE],
   later: [{ op: "unlater", label: "Move to Unsent" }, { op: "sent", label: "Mark sent" }, DELETE],
   sent: [{ op: "replied", label: "Mark replied" },
-    { op: "unsend", label: "Move to drafts", confirm: "Move N messages back to drafts? Their follow-up dates are cleared." }],
+    { op: "unsend", label: "Move to drafts", confirm: "Move N messages back to drafts? Their follow-up dates are cleared." },
+    { op: "deleteSent", label: "Delete", confirm: "Delete N sent messages from history? This can't be undone." }],
 };
 
 export default async function Drafts({ searchParams }: PageProps<"/drafts">) {
@@ -96,6 +97,9 @@ export default async function Drafts({ searchParams }: PageProps<"/drafts">) {
                       <form className="inline" action={markUnsent.bind(null, sel.m.id)}><button className="btn btn-sm">Move back to drafts</button></form>
                     </>}
                     <Link className="btn btn-sm btn-ghost" href={`/contacts/${c.id}#draft`}>Draft follow-up</Link>
+                    <form className="inline" action={deleteMessage.bind(null, sel.m.id)}>
+                      <ConfirmButton className="btn btn-sm btn-ghost" confirm="Delete this message from history? This can't be undone.">Delete</ConfirmButton>
+                    </form>
                     {c.status === "sent" && <>
                       <FollowupActions id={c.id} />
                       <span className="muted small">{c.nextFollowupDate ? `follow-up due ${niceDate(c.nextFollowupDate)}` : "follow-up dismissed"}</span>
