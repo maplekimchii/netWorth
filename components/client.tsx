@@ -1,7 +1,7 @@
 "use client";
 import { Trash2 } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { composeUrl, label as pretty, outlookHtml, safeUrl } from "@/lib/format";
@@ -118,5 +118,57 @@ export function BulkBar({ action, view, actions }: {
           {a.op === "delete" ? <Trash2 size={14} aria-hidden /> : a.label}</button>
       ))}
     </form>
+  );
+}
+
+const GO: Record<string, [string, string]> = {
+  t: ["/", "Today"], d: ["/drafts", "Drafts"], c: ["/contacts", "Contacts"], o: ["/companies", "Companies"],
+  n: ["/graph", "Network graph"], a: ["/find", "Add people"], b: ["/batch", "Batch AI"],
+  e: ["/templates", "Email templates"], p: ["/profile", "Profile"],
+};
+const ROWS = "main :is(a.name, a.title, .drafts-list a.grow)";
+
+/** Global keys: g+letter goes to a page, / searches, j/k move through the list, ? shows this help. Off while typing. */
+export function Shortcuts() {
+  const router = useRouter();
+  const [help, setHelp] = useState(false);
+  useEffect(() => {
+    let g = 0;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (e.metaKey || e.ctrlKey || e.altKey || t.isContentEditable || t.closest("input, textarea, select")) return;
+      if (g && Date.now() - g < 1000 && GO[e.key]) { g = 0; e.preventDefault(); router.push(GO[e.key][0]); return; }
+      g = e.key === "g" ? Date.now() : 0;
+      if (e.key === "?") setHelp((h) => !h);
+      else if (e.key === "Escape") setHelp(false);
+      else if (e.key === "/") {
+        const s = document.querySelector<HTMLInputElement>('main input[type="search"]');
+        if (s) { e.preventDefault(); s.focus(); s.select(); }
+      } else if (e.key === "j" || e.key === "k") {
+        const rows = [...document.querySelectorAll<HTMLAnchorElement>(ROWS)];
+        if (!rows.length) return;
+        const at = rows.findIndex((r) => r === document.activeElement || r.getAttribute("aria-current") === "page");
+        const next = rows[Math.min(rows.length - 1, Math.max(0, at < 0 ? 0 : at + (e.key === "j" ? 1 : -1)))];
+        e.preventDefault();
+        next.focus();
+        next.scrollIntoView({ block: "nearest" });
+        if (next.closest(".drafts-list")) next.click(); // Drafts: moving selects, so the editor follows
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [router]);
+  if (!help) return null;
+  return (
+    <div className="shortcuts card" role="dialog" aria-label="Keyboard shortcuts">
+      <h2>Keyboard shortcuts</h2>
+      <dl>
+        {Object.entries(GO).map(([k, [, name]]) => <div key={k}><dt><kbd>g</kbd> <kbd>{k}</kbd></dt><dd>{name}</dd></div>)}
+        <div><dt><kbd>/</kbd></dt><dd>Search</dd></div>
+        <div><dt><kbd>j</kbd> <kbd>k</kbd></dt><dd>Next / previous in list, <kbd>Enter</kbd> opens</dd></div>
+        <div><dt><kbd>⌘</kbd> <kbd>S</kbd></dt><dd>Save draft</dd></div>
+        <div><dt><kbd>?</kbd></dt><dd>Show or hide this</dd></div>
+      </dl>
+    </div>
   );
 }

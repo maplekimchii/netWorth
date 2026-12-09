@@ -5,7 +5,7 @@ import {
 } from "lucide-react";
 import { Suspense } from "react";
 import { auth } from "@/auth";
-import { Flash, NavLink } from "@/components/client";
+import { Flash, NavLink, Shortcuts } from "@/components/client";
 import { dueCount } from "@/lib/data";
 import "./globals.css";
 
@@ -25,6 +25,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={inter.variable}>
       <body>
+        <a className="skip" href="#main">Skip to content</a>
+        <Shortcuts />
         <div className="layout">
           <nav className="sidebar" aria-label="Main">
             <div className="brand"><span className="logo" aria-hidden>n</span>netWorth</div>
@@ -40,8 +42,9 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             <NavLink href="/templates"><FileText {...icon} />Email templates</NavLink>
             <NavLink href="/profile"><User {...icon} />Profile</NavLink>
             <NavLink href="/data"><Database {...icon} />Data</NavLink>
+            <div className="nav-hint">Press <kbd>?</kbd> for shortcuts</div>
           </nav>
-          <main className="main">{page}</main>
+          <main className="main" id="main" tabIndex={-1}>{page}</main>
         </div>
       </body>
     </html>
