@@ -11,6 +11,7 @@ import * as importers from "@/lib/importers";
 import * as jobs from "@/lib/jobs";
 import { buildTree, parseLevels, type GraphContact } from "@/lib/graph";
 import { handleRpc } from "@/lib/mcp";
+import * as addin from "@/app/api/addin/route";
 import { applyEmailFormat, composeUrl, detectEmailFormat, niceDate, safeUrl, today, validEmailFormat } from "@/lib/format";
 import { AIError, applySlots, dataValues, extractSlots, fillData, parseEdit, parseJson, pickTemplate, unfilled, type Profile } from "@/lib/templating";
 
@@ -27,6 +28,7 @@ vi.mock("@/db", async () => {
 const openaiCalls: Record<string, unknown>[] = [];
 let openaiReply = '{"ok": true}';
 let openaiStream: Record<string, unknown>[] = [];
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("openai", () => {
   class APIError extends Error {}
   class OpenAI {
@@ -789,6 +791,28 @@ describe("email formats", () => {
     ])).toEqual({ format: "{first}.{last}@rbc.com", count: 2 });
     expect(detectEmailFormat([{ name: "Ed Fox", email: "zz@y.com" }])).toBeNull();
     expect([validEmailFormat("{f}{last}@td.com"), validEmailFormat("jobs@td.com"), validEmailFormat("{first}")]).toEqual([true, false, false]);
+  });
+});
+
+describe("outlook add-in api", () => {
+  const TOKEN = "t".repeat(40);
+  const call = (path: string, init: RequestInit = {}, token = TOKEN) =>
+    (path.startsWith("?") ? addin.GET : addin.POST)(new Request(`https://app.test/api/addin${path}`, { ...init, headers: { Authorization: `Bearer ${token}` } }));
+
+  it("finds the contact by any address on the email, gives their unsent draft as Outlook HTML, and marks it sent or back", async () => {
+    process.env.MCP_TOKEN = TOKEN;
+    expect((await call("?email=jane@stripe.com", {}, "wrong")).status).toBe(401);
+    const cid = (await data.addContact("Jane Doe", "paste", "Stripe", { email: "Jane@Stripe.com" }))!;
+    expect(await (await call("?email=nobody@x.com")).json()).toMatchObject({ contact: null });
+    const mid = await data.recordDraft(cid, "followup", "Re: Hi", "Hi Jane,\n<bump>");
+    const r = await (await call("?email=me@uwaterloo.ca&email=jane@stripe.com")).json();
+    expect(r.contact).toMatchObject({ id: cid, name: "Jane Doe", company: "Stripe" });
+    expect(r.draft).toMatchObject({ id: mid, body: "Hi Jane,\n<bump>" });
+    expect(r.draft.html).toContain("&lt;bump&gt;</div>");
+    expect((await call("", { method: "POST", body: JSON.stringify({ messageId: mid }) })).status).toBe(200);
+    expect((await data.getContact(cid))!.status).toBe("sent");
+    await call("", { method: "POST", body: JSON.stringify({ messageId: mid, undo: true }) });
+    expect((await data.getContact(cid))!.status).toBe("drafted");
   });
 });
 

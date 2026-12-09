@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useFormStatus } from "react-dom";
-import { composeUrl, label as pretty, safeUrl } from "@/lib/format";
+import { composeUrl, label as pretty, outlookHtml, safeUrl } from "@/lib/format";
 
 /** A status dropdown styled as a pill that saves as soon as it changes. */
 export function StatusSelect({ action, name = "status", current, options, label, hidden }: {
@@ -60,17 +60,9 @@ export function NavLink({ href, children, count }: { href: string; children: Rea
 
 
 /** Opens the email in Outlook on the web. A body too long for a URL is copied to the clipboard instead. */
-// Outlook web styles typed text per line (<div class="elementToProof" style=...>) but inserts a link's
-// body as a bare, unstyled node, so it shows in the editor's base font. Copy the body in Outlook's own markup instead.
-const OUTLOOK_STYLE = "font-family: Aptos, Aptos_EmbeddedFont, Aptos_MSFontService, Calibri, Helvetica, sans-serif; "
-  + "font-size: 12pt; color: rgb(0, 0, 0);";
-
 function copyBody(body: string) {
-  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const html = body.split("\n")
-    .map((line) => `<div class="elementToProof" style="${OUTLOOK_STYLE}">${esc(line) || "<br>"}</div>`).join("");
   void navigator.clipboard.write([new ClipboardItem({
-    "text/html": new Blob([html], { type: "text/html" }),
+    "text/html": new Blob([outlookHtml(body)], { type: "text/html" }),
     "text/plain": new Blob([body], { type: "text/plain" }),
   })]);
 }

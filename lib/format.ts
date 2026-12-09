@@ -40,6 +40,17 @@ export function composeUrl(to: string, subject: string, body: string): string {
   return `https://outlook.office.com/mail/deeplink/compose?${q.toString().replaceAll("+", "%20")}`;
 }
 
+// Outlook web styles typed text per line (<div class="elementToProof" style=...>) but inserts a link's
+// body as a bare, unstyled node, so it shows in the editor's base font. Paste or insert the body in Outlook's own markup instead.
+const OUTLOOK_STYLE = "font-family: Aptos, Aptos_EmbeddedFont, Aptos_MSFontService, Calibri, Helvetica, sans-serif; "
+  + "font-size: 12pt; color: rgb(0, 0, 0);";
+
+/** A plain-text email body as Outlook's own HTML, one styled div per line. */
+export function outlookHtml(body: string) {
+  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return body.split("\n").map((line) => `<div class="elementToProof" style="${OUTLOOK_STYLE}">${esc(line) || "<br>"}</div>`).join("");
+}
+
 /** LinkedIn message length cap: fits a connection request note (300 characters with Premium; free accounts get 200). */
 export const LINKEDIN_LIMIT = 300;
 

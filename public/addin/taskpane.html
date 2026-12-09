@@ -1,0 +1,100 @@
+<!doctype html>
+<!-- netWorth Outlook add-in task pane (manifest.xml). Finds the open email's contact in netWorth and opens a real
+     reply with their unsent draft, so a follow-up stays in the original thread. Talks to /api/addin with the MCP token,
+     which is saved in the mailbox's roaming settings after the first run. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>netWorth</title>
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  <style>
+    :root { --fg: #1b1b1f; --muted: #6b6f76; --line: #e3e4e8; --accent: #5e6ad2; --accent-hover: #4f5bc4; --bg: #ffffff; --soft: #f6f7f9; --bad: #c4314b; }
+    @media (prefers-color-scheme: dark) { :root { --fg: #ececf1; --muted: #9a9ea6; --line: #2c2e35; --accent: #6e79e0; --accent-hover: #828ce8; --bg: #16171b; --soft: #1e2026; --bad: #f1707b; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 16px; font: 14px/1.5 -apple-system, "Segoe UI", system-ui, sans-serif; color: var(--fg); background: var(--bg); }
+    h1 { font-size: 16px; margin: 0 0 2px; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .bad { color: var(--bad); }
+    pre { white-space: pre-wrap; font: inherit; background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; max-height: 50vh; overflow: auto; }
+    button { font: inherit; font-weight: 600; border: 0; border-radius: 8px; padding: 9px 14px; background: var(--accent); color: #fff; cursor: pointer; width: 100%; }
+    button:hover { background: var(--accent-hover); }
+    button.ghost { background: transparent; color: var(--accent); width: auto; padding: 4px 0; }
+    input { font: inherit; width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); margin: 6px 0 10px; }
+    a { color: var(--accent); }
+    .stack > * + * { margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <main id="app" class="stack"><p class="muted">Loading…</p></main>
+  <script>
+    const APP = location.origin;
+    const app = document.getElementById("app");
+    const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+    const settings = () => Office.context.roamingSettings;
+    const token = () => settings().get("token") || "";
+    const saveToken = (t) => new Promise((done) => { t ? settings().set("token", t) : settings().remove("token"); settings().saveAsync(done); });
+
+    async function api(path, init = {}) {
+      const res = await fetch(APP + path, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token()}`, "Content-Type": "application/json" } });
+      if (res.status === 401) { await saveToken(""); askToken("That token didn't work. Paste it again."); throw new Error("unauthorized"); }
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error || res.statusText);
+      return body;
+    }
+
+    function askToken(note = "") {
+      app.innerHTML = `<div><h1>Connect netWorth</h1><p class="muted">Paste your MCP token (MCP_TOKEN in Vercel). It's saved in your mailbox, so you only do this once.</p></div>
+        ${note ? `<p class="bad">${esc(note)}</p>` : ""}
+        <form id="f"><input id="t" type="password" autocomplete="off" placeholder="Token" required /><button>Save</button></form>`;
+      document.getElementById("f").onsubmit = async (e) => { e.preventDefault(); await saveToken(document.getElementById("t").value.trim()); load(); };
+    }
+
+    /** The open email's people, minus me: To and Cc on something I sent, From on something I received. */
+    function addresses() {
+      const item = Office.context.mailbox.item, me = Office.context.mailbox.userProfile.emailAddress.toLowerCase();
+      return [...(item.to || []), ...(item.cc || []), item.from].filter(Boolean)
+        .map((r) => r.emailAddress.toLowerCase()).filter((e) => e && e !== me);
+    }
+
+    async function load() {
+      if (!token()) return askToken();
+      const emails = addresses();
+      if (!emails.length) { app.innerHTML = `<p class="muted">No other people on this email.</p>`; return; }
+      let r;
+      try { r = await api(`/api/addin?${new URLSearchParams(emails.map((e) => ["email", e]))}`); }
+      catch (e) { if (e.message !== "unauthorized") app.innerHTML = `<p class="bad">${esc(e.message)}</p>`; return; }
+      if (!r.contact) {
+        app.innerHTML = `<p>Nobody on this email is saved in netWorth.</p><p class="muted">${esc(emails.join(", "))}</p>
+          <p><a href="${APP}/contacts?add=1" target="_blank">Add them in netWorth</a></p>`;
+        return;
+      }
+      const c = r.contact, d = r.draft, contactUrl = `${APP}/contacts/${c.id}`;
+      const head = `<div><h1>${esc(c.name)}</h1><div class="muted">${esc(c.company || "No company")} · ${esc(c.status.replace("_", " "))}</div></div>`;
+      if (!d) {
+        app.innerHTML = `${head}<p>No unsent draft for ${esc(c.name)}.</p><p><a href="${contactUrl}#draft" target="_blank">Draft one in netWorth</a>, then open this again.</p>`;
+        return;
+      }
+      app.innerHTML = `${head}<pre>${esc(d.body)}</pre>
+        <button id="reply">Reply with this draft</button>
+        <p class="muted">Opens a reply in this thread with the draft as its body and marks it sent in netWorth. <a href="${contactUrl}" target="_blank">Edit in netWorth</a></p>
+        <div id="after"></div>`;
+      document.getElementById("reply").onclick = async () => {
+        // A real reply: Outlook sets the thread headers, so it bumps the original in their inbox.
+        Office.context.mailbox.item.displayReplyForm({ htmlBody: d.html });
+        try {
+          await api("/api/addin", { method: "POST", body: JSON.stringify({ messageId: d.id }) });
+          const after = document.getElementById("after");
+          after.innerHTML = `<p>Marked sent in netWorth. <button class="ghost" id="undo">Didn't send it? Undo</button></p>`;
+          document.getElementById("undo").onclick = async () => {
+            await api("/api/addin", { method: "POST", body: JSON.stringify({ messageId: d.id, undo: true }) });
+            after.innerHTML = `<p class="muted">Moved back to drafts.</p>`;
+          };
+        } catch (e) { if (e.message !== "unauthorized") document.getElementById("after").innerHTML = `<p class="bad">Reply opened, but marking it sent failed: ${esc(e.message)}</p>`; }
+      };
+    }
+
+    Office.onReady(load);
+  </script>
+</body>
+</html>
