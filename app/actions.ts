@@ -9,7 +9,7 @@ import * as ai from "@/lib/ai";
 import * as data from "@/lib/data";
 import * as importers from "@/lib/importers";
 import * as jobs from "@/lib/jobs";
-import { plural, validEmailFormat } from "@/lib/format";
+import { plural, sentOn, validEmailFormat } from "@/lib/format";
 import { go, requireUser } from "@/lib/session";
 import { AIError, unfilled } from "@/lib/templating";
 
@@ -189,9 +189,9 @@ export async function bulkDrafts(fd: FormData) {
   go(back, `${op.done} ${plural(ids.length, view === "sent" ? "message" : "draft")}.`);
 }
 
-export async function markSent(messageId: number, channel?: unknown) { // unknown: a bound form action passes FormData here
+export async function markSent(messageId: number, channel?: unknown, day?: unknown) { // unknown: a bound form action passes FormData here
   await requireUser();
-  await data.markSent(messageId, new Date(), channel === "linkedin" || channel === "email" ? channel : undefined);
+  await data.markSent(messageId, typeof day === "string" && day ? sentOn(day) : new Date(), channel === "linkedin" || channel === "email" ? channel : undefined);
   refresh();
 }
 

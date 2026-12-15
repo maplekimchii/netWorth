@@ -10,6 +10,7 @@ import * as ai from "@/lib/ai";
 import * as importers from "@/lib/importers";
 import * as jobs from "@/lib/jobs";
 import { buildTree, parseLevels, type GraphContact } from "@/lib/graph";
+import { runAgent, type AgentEvent, type AgentRequest } from "@/lib/agent";
 import { handleRpc } from "@/lib/mcp";
 import * as addin from "@/app/api/addin/route";
 import { applyEmailFormat, composeUrl, detectEmailFormat, niceDate, safeUrl, today, validEmailFormat } from "@/lib/format";
@@ -28,6 +29,7 @@ vi.mock("@/db", async () => {
 const openaiCalls: Record<string, unknown>[] = [];
 let openaiReply = '{"ok": true}';
 let openaiStream: Record<string, unknown>[] = [];
+const openaiStreams: Record<string, unknown>[][] = [];
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("openai", () => {
   class APIError extends Error {}
@@ -35,7 +37,8 @@ vi.mock("openai", () => {
     static APIError = APIError;
     responses = { create: async (args: Record<string, unknown>) => {
       openaiCalls.push(args);
-      return args.stream ? (async function* () { yield* openaiStream; })() : { output_text: openaiReply };
+      const events = openaiStreams.shift() ?? openaiStream; // the agent makes several streamed calls per turn
+      return args.stream ? (async function* () { yield* events; })() : { output_text: openaiReply };
     } };
   }
   return { default: OpenAI };
@@ -47,6 +50,7 @@ beforeEach(async () => {
   await run(sql`truncate contacts, companies, messages, applications, column_mappings, jobs, job_items restart identity cascade`);
   await run(sql`update profile set followup_days = 5, name = '', program = '', target_roles = '', voice_samples = ''`);
   openaiCalls.length = 0;
+  openaiStreams.length = 0;
 });
 
 async function sentContact(sent = "2026-10-01T09:00:00Z") {
@@ -879,5 +883,70 @@ describe("mcp", () => {
     const m = (await call("get_contact", { id })).messages;
     expect(m).toHaveLength(1);
     expect(m[0]).toMatchObject({ channel: "email", subject: "Hi Jane", body: "Hi Jane, cold" });
+  });
+});
+
+describe("assistant", () => {
+  const calls = (name: string, args: object, id = "call_1") =>
+    [{ type: "response.output_item.done", item: { type: "function_call", call_id: id, name, arguments: JSON.stringify(args) } }, { type: "response.completed", response: { id: `resp_${id}` } }];
+  const says = (text: string) => [{ type: "response.output_text.delta", delta: text }, { type: "response.completed", response: { id: "resp_end" } }];
+  const turn = async (req: AgentRequest) => {
+    process.env.OPENAI_API_KEY = "test";
+    const got: AgentEvent[] = [];
+    for await (const e of runAgent(req)) got.push(e);
+    return got;
+  };
+
+  it("runs the tool the model asks for, feeds the result back, and streams each step", async () => {
+    await data.addContact("Jane Doe", "paste", "RBC");
+    openaiStreams.push(calls("search_contacts", { q: "jane" }), says("Found [Jane Doe](/contacts/1)."));
+    const got = await turn({ input: "find jane", previousResponseId: "resp_0", page: "/contacts" });
+    expect(got.map((e) => (e.type === "tool" ? `tool:${e.status}` : e.type))).toEqual(["tool:running", "tool:done", "text", "done"]);
+    expect(got[1]).toMatchObject({ name: "search_contacts", result: { total: 1 } });
+    expect(got.at(-1)).toEqual({ type: "done", responseId: "resp_end", wrote: false });
+    expect(openaiCalls[0]).toMatchObject({ previous_response_id: "resp_0", input: [{ role: "user", content: "find jane" }], parallel_tool_calls: false });
+    expect(String(openaiCalls[0].instructions)).toContain("The user is viewing /contacts;");
+    expect(openaiCalls[1]).toMatchObject({ previous_response_id: "resp_call_1", input: [{ type: "function_call_output", call_id: "call_1" }] });
+  });
+
+  it("stops for approval before a permanent delete, then deletes only when approved", async () => {
+    const id = (await data.addContact("Jane Doe", "paste", "RBC"))!;
+    openaiStreams.push(calls("delete_contacts", { ids: [id] }));
+    const got = await turn({ input: "delete jane" });
+    expect(got).toEqual([{ type: "confirm", id: "call_1", name: "delete_contacts", args: { ids: [id] } }, { type: "done", responseId: "resp_call_1", wrote: false }]);
+    expect(await data.getContact(id)).toBeTruthy();
+
+    const decision = { id: "call_1", name: "delete_contacts", args: { ids: [id] } };
+    openaiStreams.push(says("Kept."));
+    await turn({ previousResponseId: "resp_call_1", decision: { ...decision, approved: false }, input: "never mind" });
+    expect(openaiCalls.at(-1)!.input).toEqual([{ type: "function_call_output", call_id: "call_1", output: "The user declined this." }, { role: "user", content: "never mind" }]);
+    expect(await data.getContact(id)).toBeTruthy();
+
+    openaiStreams.push(says("Deleted."));
+    const done = await turn({ previousResponseId: "resp_call_1", decision: { ...decision, approved: true } });
+    expect(done.at(-1)).toMatchObject({ type: "done", wrote: true });
+    expect(await data.getContact(id)).toBeFalsy();
+  });
+
+  it("hands a tool's error back to the model and keeps going", async () => {
+    openaiStreams.push(calls("get_contact", { id: 999 }), says("No such contact."));
+    const got = await turn({ input: "open 999" });
+    expect(got[1]).toMatchObject({ type: "tool", status: "error", result: "No contact with id 999." });
+    expect(openaiCalls[1].input).toEqual([{ type: "function_call_output", call_id: "call_1", output: "No contact with id 999." }]);
+    expect(got.at(-1)).toMatchObject({ type: "done", responseId: "resp_end" });
+  });
+});
+
+describe("messages sent before they were recorded", () => {
+  it("marks sent on the day I give, counts the follow-up from that day, and refuses a future day", async () => {
+    const cid = (await data.addContact("Jane Doe", "paste", "RBC"))!;
+    const mid = await data.recordDraft(cid, "initial", "Hi", "Body");
+    const mark = (sent_on: string) => handleRpc({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "mark_sent", arguments: { message_id: mid, sent_on } } }) as
+      Promise<{ result: { isError?: boolean; content: { text: string }[] } }>;
+    expect((await mark("2999-01-01")).result).toMatchObject({ isError: true, content: [{ text: "The sent date is in the future." }] });
+    expect((await mark("Dec 1")).result.isError).toBe(true);
+    expect((await mark("2026-10-01")).result.isError).toBeUndefined();
+    expect(await data.getContact(cid)).toMatchObject({ status: "sent", nextFollowupDate: "2026-10-06" });
+    expect(today((await db.select().from(schema.messages))[0].sentAt!)).toBe("2026-10-01");
   });
 });

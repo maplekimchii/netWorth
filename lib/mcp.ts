@@ -5,7 +5,7 @@ import { db } from "@/db";
 import { applications, companies, contacts, emailTemplates, messages, profile } from "@/db/schema";
 import * as ai from "./ai";
 import * as data from "./data";
-import { ROLES, SCALES, TRACKS, TYPES, validEmailFormat } from "./format";
+import { ROLES, SCALES, TRACKS, TYPES, sentOn, validEmailFormat } from "./format";
 import * as jobs from "./jobs";
 import { dataValues, parseEdit, pickTemplate, unfilled } from "./templating";
 
@@ -468,12 +468,15 @@ export const TOOLS: Tool[] = [
     run: async (a) => { await data.setLater(int(a, "message_id"), a.later === true); return { ok: true }; },
   },
   {
-    name: "mark_sent", description: "Record that the user sent this draft (this server never sends). Sets the contact to sent and schedules the follow-up. Only call when the user says it went out.",
-    inputSchema: obj({ message_id: I("Message id"), channel: S("Where it was sent, if different from the draft", { enum: ["email", "linkedin"] }) }, ["message_id"]),
+    name: "mark_sent", description: "Record that the user sent this draft (this server never sends). Sets the contact to sent and schedules the follow-up from the day it went out. Only call when the user says it went out. For a message sent before it was recorded here: save_draft with its text, then mark_sent with sent_on.",
+    inputSchema: obj({
+      message_id: I("Message id"), channel: S("Where it was sent, if different from the draft", { enum: ["email", "linkedin"] }),
+      sent_on: S("Day it went out, YYYY-MM-DD, when not today"),
+    }, ["message_id"]),
     writes: true,
     run: async (a) => {
       const ch = str(a, "channel");
-      await data.markSent(int(a, "message_id"), new Date(), ch === "email" || ch === "linkedin" ? ch : undefined);
+      await data.markSent(int(a, "message_id"), has(a, "sent_on") ? sentOn(str(a, "sent_on")) : new Date(), ch === "email" || ch === "linkedin" ? ch : undefined);
       return messageOrThrow(int(a, "message_id"));
     },
   },

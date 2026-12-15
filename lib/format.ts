@@ -6,6 +6,13 @@ export function today(now = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(now);
 }
 
+/** The day I say a message went out (YYYY-MM-DD), as a time on that day in TZ. For messages sent before they were recorded here. */
+export function sentOn(day: string, now = new Date()): Date {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(day))) throw new Error("The sent date must look like 2026-12-01.");
+  if (day > today(now)) throw new Error("The sent date is in the future.");
+  return day === today(now) ? now : new Date(`${day}T17:00:00Z`); // midday in Toronto
+}
+
 export function addDays(isoDate: string, days: number): string {
   const d = new Date(`${isoDate}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
