@@ -6,10 +6,10 @@ import {
 } from "./templating";
 import { ALL_SCALES, LINKEDIN_LIMIT, TYPES, TZ } from "./format";
 
-const MODEL = process.env.OPENAI_MODEL || "gpt-6.1-terra";
+export const MODEL = process.env.OPENAI_MODEL || "gpt-6.1-terra";
 
 let client: OpenAI | undefined;
-function openai() {
+export function openai() {
   if (!process.env.OPENAI_API_KEY) throw new AIError("No OpenAI API key found. Set OPENAI_API_KEY in Vercel.");
   return (client ??= new OpenAI());
 }

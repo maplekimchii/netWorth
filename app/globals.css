@@ -342,6 +342,7 @@ details.edit[open] + .kv { display: none; }
   min-height: 320px; padding: 12px 14px; line-height: 1.6; resize: vertical;
   field-sizing: content; /* grows with the text where supported */
 }
+.email-editor .sent-on { width: auto; height: 26px; padding: 0 6px; font-size: 12px; color: var(--muted); }
 .timeline .email-editor { margin-top: 8px; }
 .timeline .email-editor .email-body { min-height: 200px; }
 .email-editor .email-body.linkedin-body { min-height: 140px; }
@@ -360,6 +361,30 @@ details.edit[open] + .kv { display: none; }
 .chat-thinking { white-space: pre-wrap; margin-top: 4px; padding-left: 10px; border-left: 2px solid var(--line-soft); }
 .chat-input { display: flex; gap: 8px; align-items: flex-end; padding: 12px 16px; border-top: 1px solid var(--line-soft); }
 .chat-input textarea { flex: 1; resize: vertical; }
+
+/* Assistant: a drawer over the page (components/agent.tsx). Reuses the .chat-* rules above. */
+button.nav-link { width: 100%; border: 0; background: none; font: inherit; cursor: pointer; text-align: left; }
+.assistant-open kbd { margin-left: auto; color: var(--muted); }
+.assistant {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 30; width: min(420px, 100vw); display: flex; flex-direction: column;
+  background: var(--surface); border-left: 1px solid var(--line); box-shadow: -8px 0 24px rgb(0 0 0 / 0.08);
+}
+.assistant h2 { margin: 0; font-size: 14px; }
+.assistant .chat-log { flex: 1; max-height: none; }
+.assistant .chat-ai { max-width: 100%; }
+.assistant .chat-thinking { max-height: 240px; overflow: auto; font: 11px/1.5 var(--mono); }
+.assistant details.chat-step:not(:has(pre)) .chat-thinking { font: inherit; }
+.assistant-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.chip { padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--fg-2); font: inherit; font-size: 12px; cursor: pointer; text-align: left; }
+.chip:hover { background: var(--hover); color: var(--fg); }
+.assistant-card { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 4px; padding: 10px 12px; }
+.assistant-card p { margin: 0; }
+.assistant-card code { font: 11px var(--mono); word-break: break-all; }
+.assistant-draft { white-space: pre-wrap; line-height: 1.5; max-height: 220px; overflow: auto; align-self: stretch; }
+.tool-running { display: inline-block; animation: spin 1s linear infinite; }
+.tool-error { color: var(--red-fg); }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .tool-running { animation: none; } }
 
 /* Keyboard: skip link shows on focus; ? opens the shortcut list. */
 .skip { position: absolute; left: 8px; top: -40px; z-index: 50; padding: 6px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }

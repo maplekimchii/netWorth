@@ -10,6 +10,7 @@ import * as ai from "@/lib/ai";
 import * as importers from "@/lib/importers";
 import * as jobs from "@/lib/jobs";
 import { buildTree, parseLevels, type GraphContact } from "@/lib/graph";
+import { runAgent, type AgentEvent, type AgentRequest } from "@/lib/agent";
 import { handleRpc } from "@/lib/mcp";
 import * as addin from "@/app/api/addin/route";
 import { applyEmailFormat, composeUrl, detectEmailFormat, niceDate, safeUrl, today, validEmailFormat } from "@/lib/format";
@@ -28,6 +29,7 @@ vi.mock("@/db", async () => {
 const openaiCalls: Record<string, unknown>[] = [];
 let openaiReply = '{"ok": true}';
 let openaiStream: Record<string, unknown>[] = [];
+const openaiStreams: Record<string, unknown>[][] = [];
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("openai", () => {
   class APIError extends Error {}
@@ -35,7 +37,8 @@ vi.mock("openai", () => {
     static APIError = APIError;
     responses = { create: async (args: Record<string, unknown>) => {
       openaiCalls.push(args);
-      return args.stream ? (async function* () { yield* openaiStream; })() : { output_text: openaiReply };
+      const events = openaiStreams.shift() ?? openaiStream; // the agent makes several streamed calls per turn
+      return args.stream ? (async function* () { yield* events; })() : { output_text: openaiReply };
     } };
   }
   return { default: OpenAI };
@@ -47,6 +50,7 @@ beforeEach(async () => {
   await run(sql`truncate contacts, companies, messages, applications, column_mappings, jobs, job_items restart identity cascade`);
   await run(sql`update profile set followup_days = 5, name = '', program = '', target_roles = '', voice_samples = ''`);
   openaiCalls.length = 0;
+  openaiStreams.length = 0;
 });
 
 async function sentContact(sent = "2026-10-01T09:00:00Z") {
@@ -322,7 +326,8 @@ describe("data rules", () => {
 
 describe("templating", () => {
   it("picks the default template from connection and email history", () => {
-    const tpls = [1, 2, 3, 9, 10, 11].map((n) => ({ id: n, name: `${n}. T`, kind: n >= 9 ? "followup" : "initial" }));
+    const uses = { 1: "cold", 2: "waterloo", 3: "shared", 9: "nudge", 10: "nudge_later", 11: "keep_in_touch" };
+    const tpls = Object.entries(uses).map(([n, use]) => ({ id: +n, use, kind: +n >= 9 ? "followup" : "initial" }));
     const c = { school: "", howConnected: "" }, d = new Date();
     const pick = (cc: typeof c, msgs: { kind: string; sentAt: Date | null; repliedAt: Date | null }[] = []) => pickTemplate(cc, msgs, tpls)?.id;
     expect(pick(c)).toBe(1);
@@ -852,16 +857,16 @@ describe("mcp", () => {
 
   it("drafts with the auto-picked template, then records sent and replied", async () => {
     await db.insert(schema.emailTemplates).values([
-      { name: "1. Cold", kind: "initial", subject: "Hi", body: "Hi {first_name}, cold" },
-      { name: "3. Shared", kind: "initial", subject: "Hi", body: "Hi {first_name}, shared" },
-      { name: "9. Nudge", kind: "followup", subject: "Re", body: "Hi {first_name}, nudge" },
+      { name: "Cold", use: "cold", kind: "initial", subject: "Hi", body: "Hi {first_name}, cold" },
+      { name: "Shared", use: "shared", kind: "initial", subject: "Hi", body: "Hi {first_name}, shared" },
+      { name: "Nudge", use: "nudge", kind: "followup", subject: "Re", body: "Hi {first_name}, nudge" },
     ]);
     const [{ id }] = await call("add_contacts", { contacts: [{ name: "Jane Doe", company: "RBC", email: "jane@rbc.com", how_connected: "Korean" }] });
     const d = await call("draft_message", { contact_id: id });
-    expect(d).toMatchObject({ body: "Hi Jane, shared", channel: "email", template: { name: "3. Shared" } });
+    expect(d).toMatchObject({ body: "Hi Jane, shared", channel: "email", template: { name: "Shared" } });
     await expect(call("draft_message", { contact_id: id })).rejects.toThrow("already has an unsent draft");
     await call("mark_sent", { message_id: d.message_id });
-    expect((await call("get_contact", { id })).default_template.name).toBe("9. Nudge");
+    expect((await call("get_contact", { id })).default_template.name).toBe("Nudge");
     await call("mark_replied", { message_id: d.message_id });
     expect((await call("get_contact", { id })).contact.status).toBe("replied");
   });
@@ -879,5 +884,104 @@ describe("mcp", () => {
     const m = (await call("get_contact", { id })).messages;
     expect(m).toHaveLength(1);
     expect(m[0]).toMatchObject({ channel: "email", subject: "Hi Jane", body: "Hi Jane, cold" });
+  });
+});
+
+describe("assistant", () => {
+  const calls = (name: string, args: object, id = "call_1") =>
+    [{ type: "response.output_item.done", item: { type: "function_call", call_id: id, name, arguments: JSON.stringify(args) } }, { type: "response.completed", response: { id: `resp_${id}` } }];
+  const says = (text: string) => [{ type: "response.output_text.delta", delta: text }, { type: "response.completed", response: { id: "resp_end" } }];
+  const turn = async (req: AgentRequest) => {
+    process.env.OPENAI_API_KEY = "test";
+    const got: AgentEvent[] = [];
+    for await (const e of runAgent(req)) got.push(e);
+    return got;
+  };
+
+  it("runs the tool the model asks for, feeds the result back, and streams each step", async () => {
+    await data.addContact("Jane Doe", "paste", "RBC");
+    openaiStreams.push(calls("search_contacts", { q: "jane" }), says("Found [Jane Doe](/contacts/1)."));
+    const got = await turn({ input: "find jane", previousResponseId: "resp_0", page: "/contacts" });
+    expect(got.map((e) => (e.type === "tool" ? `tool:${e.status}` : e.type))).toEqual(["tool:running", "tool:done", "text", "done"]);
+    expect(got[1]).toMatchObject({ name: "search_contacts", result: { total: 1 } });
+    expect(got.at(-1)).toEqual({ type: "done", responseId: "resp_end", wrote: false });
+    expect(openaiCalls[0]).toMatchObject({ previous_response_id: "resp_0", input: [{ role: "user", content: "find jane" }], parallel_tool_calls: false });
+    expect(String(openaiCalls[0].instructions)).toContain("The user is viewing /contacts;");
+    expect(openaiCalls[1]).toMatchObject({ previous_response_id: "resp_call_1", input: [{ type: "function_call_output", call_id: "call_1" }] });
+  });
+
+  it("stops for approval before a permanent delete, then deletes only when approved", async () => {
+    const id = (await data.addContact("Jane Doe", "paste", "RBC"))!;
+    openaiStreams.push(calls("delete_contacts", { ids: [id] }));
+    const got = await turn({ input: "delete jane" });
+    expect(got).toEqual([{ type: "confirm", id: "call_1", name: "delete_contacts", args: { ids: [id] } }, { type: "done", responseId: "resp_call_1", wrote: false }]);
+    expect(await data.getContact(id)).toBeTruthy();
+
+    const decision = { id: "call_1", name: "delete_contacts", args: { ids: [id] } };
+    openaiStreams.push(says("Kept."));
+    await turn({ previousResponseId: "resp_call_1", decision: { ...decision, approved: false }, input: "never mind" });
+    expect(openaiCalls.at(-1)!.input).toEqual([{ type: "function_call_output", call_id: "call_1", output: "The user declined this." }, { role: "user", content: "never mind" }]);
+    expect(await data.getContact(id)).toBeTruthy();
+
+    openaiStreams.push(says("Deleted."));
+    const done = await turn({ previousResponseId: "resp_call_1", decision: { ...decision, approved: true } });
+    expect(done.at(-1)).toMatchObject({ type: "done", wrote: true });
+    expect(await data.getContact(id)).toBeFalsy();
+  });
+
+  it("hands a tool's error back to the model and keeps going", async () => {
+    openaiStreams.push(calls("get_contact", { id: 999 }), says("No such contact."));
+    const got = await turn({ input: "open 999" });
+    expect(got[1]).toMatchObject({ type: "tool", status: "error", result: "No contact with id 999." });
+    expect(openaiCalls[1].input).toEqual([{ type: "function_call_output", call_id: "call_1", output: "No contact with id 999." }]);
+    expect(got.at(-1)).toMatchObject({ type: "done", responseId: "resp_end" });
+  });
+});
+
+describe("messages sent before they were recorded", () => {
+  it("marks sent on the day I give, counts the follow-up from that day, and refuses a future day", async () => {
+    const cid = (await data.addContact("Jane Doe", "paste", "RBC"))!;
+    const mid = await data.recordDraft(cid, "initial", "Hi", "Body");
+    const mark = (sent_on: string) => handleRpc({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "mark_sent", arguments: { message_id: mid, sent_on } } }) as
+      Promise<{ result: { isError?: boolean; content: { text: string }[] } }>;
+    expect((await mark("2999-01-01")).result).toMatchObject({ isError: true, content: [{ text: "The sent date is in the future." }] });
+    expect((await mark("Dec 1")).result.isError).toBe(true);
+    expect((await mark("2026-10-01")).result.isError).toBeUndefined();
+    expect(await data.getContact(cid)).toMatchObject({ status: "sent", nextFollowupDate: "2026-10-06" });
+    expect(today((await db.select().from(schema.messages))[0].sentAt!)).toBe("2026-10-01");
+  });
+});
+
+describe("template order", () => {
+  const names = async () => (await db.select().from(schema.emailTemplates).orderBy(...data.TEMPLATE_ORDER)).map((t) => `${t.position}. ${t.name}`);
+
+  it("adds new templates at the end, moves one to a place, and keeps the use unless told", async () => {
+    await db.delete(schema.emailTemplates);
+    const v = { kind: "initial" as const, subject: "Hi", body: "Hi" };
+    const a = (await data.saveTemplate(null, { ...v, name: "A", use: "cold" }))!;
+    await data.saveTemplate(null, { ...v, name: "B" });
+    const c = (await data.saveTemplate(null, { ...v, name: "C" }))!;
+    expect(await names()).toEqual(["1. A", "2. B", "3. C"]);
+    await data.placeTemplate(c.id, 1);
+    expect(await names()).toEqual(["1. C", "2. A", "3. B"]);
+    await data.placeTemplate(c.id, 99); // past the end = last
+    expect(await names()).toEqual(["1. A", "2. B", "3. C"]);
+    expect(await data.saveTemplate(a.id, { ...v, name: "A2" })).toMatchObject({ name: "A2", use: "cold", position: 1 });
+    await expect(data.saveTemplate(a.id, { ...v, name: "A", use: "nope" })).rejects.toThrow("Unknown use");
+    await expect(data.placeTemplate(999, 1)).rejects.toThrow("No template with id 999");
+  });
+
+  it("migrates numbered names: the number becomes the use and the place, type of email first", async () => {
+    await db.delete(schema.emailTemplates);
+    await db.insert(schema.emailTemplates).values([
+      { name: "10. Later nudge", kind: "followup", subject: "s", body: "b" }, { name: "9. Nudge", kind: "followup", subject: "s", body: "b" },
+      { name: "3. Shared", kind: "initial", subject: "s", body: "b" }, { name: "Custom", kind: "initial", subject: "s", body: "b" },
+      { name: "1. Cold", kind: "initial", subject: "s", body: "b" },
+    ]);
+    const { readFileSync } = await import("node:fs");
+    for (const stmt of readFileSync("db/migrations/0014_template_order.sql", "utf8").split("--> statement-breakpoint").slice(2)) await run(sql.raw(stmt));
+    const rows = await db.select().from(schema.emailTemplates).orderBy(...data.TEMPLATE_ORDER);
+    expect(rows.map((t) => `${t.position}. ${t.name} [${t.use}]`)).toEqual(
+      ["1. Cold [cold]", "2. Shared [shared]", "3. Custom []", "4. Nudge [nudge]", "5. Later nudge [nudge_later]"]);
   });
 });

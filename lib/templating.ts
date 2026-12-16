@@ -1,4 +1,4 @@
-import { roleOf, trackOf } from "./format";
+import { roleOf, trackOf, type TemplateUse } from "./format";
 // Email template filling (no AI): {placeholders} come from data, [[slot: instruction]] markers are written by AI.
 const PLACEHOLDER = /\{(\w+)\}/g;
 const SLOT = /\[\[(\w+):\s*([\s\S]*?)\]\]/g;
@@ -62,18 +62,18 @@ function greetingName(first: string, last: string, fullName: string, title: stri
   return gender === "woman" ? `Ms. ${last}` : gender === "man" ? `Mr. ${last}` : fullName;
 }
 
-/** The default template for a contact, by the number at the start of the template's name:
- * 1 cold, 2 Waterloo alum, 3 shared background, 9 first nudge, 10 later nudge, 11 keep in touch.
- * Falls back to the first template of the right kind when that number is missing. */
-export function pickTemplate<T extends { id: number; name: string; kind: string }>(
+/** The default template for a contact: the one whose "use" fits their connection and email history.
+ * Falls back to the first template of the right kind when no template has that use. */
+export function pickTemplate<T extends { id: number; kind: string; use: string }>(
   c: { school: string; howConnected: string }, msgs: { kind: string; sentAt: Date | null; repliedAt: Date | null }[], tpls: T[],
 ): T | undefined {
   const sent = msgs.filter((m) => m.sentAt);
-  const n = msgs.some((m) => m.repliedAt) ? 11
-    : sent.length ? (sent.some((m) => m.kind === "followup") ? 10 : 9)
-    : /waterloo/i.test(`${c.school} ${c.howConnected}`) ? 2
-    : c.howConnected.trim() ? 3 : 1;
-  return tpls.find((t) => parseInt(t.name) === n) ?? tpls.find((t) => t.kind === (n >= 9 ? "followup" : "initial"));
+  const use: TemplateUse = msgs.some((m) => m.repliedAt) ? "keep_in_touch"
+    : sent.length ? (sent.some((m) => m.kind === "followup") ? "nudge_later" : "nudge")
+    : /waterloo/i.test(`${c.school} ${c.howConnected}`) ? "waterloo"
+    : c.howConnected.trim() ? "shared" : "cold";
+  const kind = use === "cold" || use === "waterloo" || use === "shared" ? "initial" : "followup";
+  return tpls.find((t) => t.use === use) ?? tpls.find((t) => t.kind === kind);
 }
 
 export function dataValues(

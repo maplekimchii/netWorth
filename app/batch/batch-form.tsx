@@ -41,7 +41,7 @@ export function BatchForm({ people, templates }: { people: Person[]; templates: 
               <label className="field"><span>Template</span>
                 <select name="templateId" defaultValue="">
                   <option value="">Auto: pick for each person</option>
-                  {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                  {templates.map((t, i) => <option key={t.id} value={t.id}>{i + 1}. {t.name}</option>)}
                 </select></label>
               <label className="field"><span>Instruction <span className="hint">optional</span></span>
                 <input name="instruction" placeholder="e.g. mention a shared school if there is one" /></label>

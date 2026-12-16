@@ -9,7 +9,7 @@ import * as ai from "@/lib/ai";
 import * as data from "@/lib/data";
 import * as importers from "@/lib/importers";
 import * as jobs from "@/lib/jobs";
-import { plural, validEmailFormat } from "@/lib/format";
+import { plural, sentOn, validEmailFormat } from "@/lib/format";
 import { go, requireUser } from "@/lib/session";
 import { AIError, unfilled } from "@/lib/templating";
 
@@ -189,9 +189,9 @@ export async function bulkDrafts(fd: FormData) {
   go(back, `${op.done} ${plural(ids.length, view === "sent" ? "message" : "draft")}.`);
 }
 
-export async function markSent(messageId: number, channel?: unknown) { // unknown: a bound form action passes FormData here
+export async function markSent(messageId: number, channel?: unknown, day?: unknown) { // unknown: a bound form action passes FormData here
   await requireUser();
-  await data.markSent(messageId, new Date(), channel === "linkedin" || channel === "email" ? channel : undefined);
+  await data.markSent(messageId, typeof day === "string" && day ? sentOn(day) : new Date(), channel === "linkedin" || channel === "email" ? channel : undefined);
   refresh();
 }
 
@@ -329,14 +329,17 @@ export async function updateApplication(id: number, fd: FormData) {
 
 export async function saveTemplate(fd: FormData) {
   await requireUser();
-  const values = {
-    name: s(fd, "name"), kind: s(fd, "kind") === "followup" ? "followup" as const : "initial" as const,
+  await data.saveTemplate(optInt(s(fd, "id")), {
+    name: s(fd, "name"), kind: s(fd, "kind") === "followup" ? "followup" : "initial", use: s(fd, "use"),
     subject: s(fd, "subject"), body: String(fd.get("body") ?? ""),
-  };
-  const id = optInt(s(fd, "id"));
-  if (id) await db.update(emailTemplates).set(values).where(eq(emailTemplates.id, id));
-  else await db.insert(emailTemplates).values(values);
+  });
   go("/templates", "Template saved.");
+}
+
+export async function moveTemplate(id: number, place: number) {
+  await requireUser();
+  await data.placeTemplate(id, place);
+  refresh();
 }
 
 /** Drafts already written keep their text; a batch job using it drafts freely for the people it hasn't reached. */

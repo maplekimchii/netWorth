@@ -121,6 +121,22 @@ export function BulkBar({ action, view, actions }: {
   );
 }
 
+/** Read a newline-delimited JSON response as it streams (draft chat, assistant). */
+export async function* readEvents<T>(res: Response): AsyncGenerator<T> {
+  // A signed-out request is redirected to the login page, which is HTML, not our stream.
+  if (!res.body || !res.headers.get("content-type")?.includes("ndjson")) throw new Error("Signed out: reload and sign in.");
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    buf += value;
+    const lines = buf.split("\n");
+    buf = lines.pop()!;
+    for (const line of lines.filter(Boolean)) yield JSON.parse(line) as T;
+  }
+}
+
 const GO: Record<string, [string, string]> = {
   t: ["/", "Today"], d: ["/drafts", "Drafts"], c: ["/contacts", "Contacts"], o: ["/companies", "Companies"],
   n: ["/graph", "Network graph"], a: ["/find", "Add people"], b: ["/batch", "Batch AI"],
@@ -136,11 +152,18 @@ export function Shortcuts() {
     let g = 0;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
+      if (e.key === "Escape" && t.closest(".email-editor")) { // back from the editor to the list
+        (document.querySelector<HTMLElement>(".drafts-list a[aria-current]") ?? t).focus(); return;
+      }
       if (e.metaKey || e.ctrlKey || e.altKey || t.isContentEditable || t.closest("input, textarea, select")) return;
       if (g && Date.now() - g < 1000 && GO[e.key]) { g = 0; e.preventDefault(); router.push(GO[e.key][0]); return; }
       g = e.key === "g" ? Date.now() : 0;
       if (e.key === "?") setHelp((h) => !h);
       else if (e.key === "Escape") setHelp(false);
+      else if (e.key === "e") {
+        const body = document.querySelector<HTMLTextAreaElement>("main .email-body");
+        if (body) { e.preventDefault(); body.focus(); }
+      }
       else if (e.key === "/") {
         const s = document.querySelector<HTMLInputElement>('main input[type="search"]');
         if (s) { e.preventDefault(); s.focus(); s.select(); }
@@ -166,7 +189,9 @@ export function Shortcuts() {
         {Object.entries(GO).map(([k, [, name]]) => <div key={k}><dt><kbd>g</kbd> <kbd>{k}</kbd></dt><dd>{name}</dd></div>)}
         <div><dt><kbd>/</kbd></dt><dd>Search</dd></div>
         <div><dt><kbd>j</kbd> <kbd>k</kbd></dt><dd>Next / previous in list, <kbd>Enter</kbd> opens</dd></div>
+        <div><dt><kbd>e</kbd></dt><dd>Edit the draft, <kbd>Esc</kbd> goes back to the list</dd></div>
         <div><dt><kbd>⌘</kbd> <kbd>S</kbd></dt><dd>Save draft</dd></div>
+        <div><dt><kbd>⌘</kbd> <kbd>K</kbd></dt><dd>Assistant</dd></div>
         <div><dt><kbd>?</kbd></dt><dd>Show or hide this</dd></div>
       </dl>
     </div>

@@ -6,9 +6,9 @@ import { createPortal } from "react-dom";
 import { convertToLinkedin, deleteDraft, markSent, setLater, switchToEmail, updateDraft } from "@/app/actions";
 import type { ChatEvent } from "@/app/api/draft-chat/route";
 import type { ChatTurn } from "@/lib/ai";
-import { LINKEDIN_LIMIT } from "@/lib/format";
+import { LINKEDIN_LIMIT, today } from "@/lib/format";
 import { parseEdit } from "@/lib/templating";
-import { OpenInLinkedin, OpenInOutlook } from "./client";
+import { OpenInLinkedin, OpenInOutlook, readEvents } from "./client";
 
 const noop = () => () => {};
 
@@ -22,6 +22,12 @@ export function DraftControls({ m, to, linkedinUrl, name }: {
   const [saved, setSaved] = useState({ subject: m.subject, body: m.body });
   const [pending, start] = useTransition();
   const dirty = subject !== saved.subject || body !== saved.body;
+  // The draft changed on the server (the Assistant revised it): show the new text, unless I have unsaved edits.
+  const [seen, setSeen] = useState(m);
+  if (m.subject !== seen.subject || m.body !== seen.body || m.channel !== seen.channel) {
+    setSeen(m);
+    if (!dirty) { setChannel(m.channel); setSubject(m.subject); setBody(m.body); setSaved({ subject: m.subject, body: m.body }); }
+  }
 
   const persist = async () => {
     if (!dirty) return;
@@ -29,7 +35,8 @@ export function DraftControls({ m, to, linkedinUrl, name }: {
     setSaved({ subject, body });
   };
   const save = () => start(persist);
-  const send = (via?: "email" | "linkedin") => start(async () => { await persist(); await markSent(m.id, via); });
+  const [day, setDay] = useState(""); // set only for a message that went out before today
+  const send = (via?: "email" | "linkedin") => start(async () => { await persist(); await markSent(m.id, via, day); });
   const convert = () => start(async () => {
     const r = await convertToLinkedin(m.id, subject, body);
     if (r.error || r.body === undefined) { alert(r.error ?? "Could not convert."); return; }
@@ -78,6 +85,8 @@ export function DraftControls({ m, to, linkedinUrl, name }: {
         {!linkedin && <span onClick={() => send("email")}><OpenInOutlook to={to} subject={subject} body={body} /></span>}
         <span onClick={() => send("linkedin")}><OpenInLinkedin url={linkedinUrl} name={name} body={body} primary={linkedin} /></span>
         <button type="button" className="btn btn-sm" disabled={pending} onClick={() => send()}>Mark sent</button>
+        <input type="date" className="sent-on" aria-label="Sent on, if not today" title="Sent on, if not today" max={today()} value={day}
+          onChange={(e) => setDay(e.target.value)} />
         {!linkedin && <button type="button" className="btn btn-sm btn-ghost" disabled={pending} onClick={convert}
           title="AI rewrites this email as a short LinkedIn message">{pending ? "Working…" : "Convert to LinkedIn"}</button>}
         {linkedin && <button type="button" className="btn btn-sm btn-ghost" disabled={pending || !to} onClick={toEmail}
@@ -127,27 +136,15 @@ function DraftChat({ id, subject, body, apply }: {
         method: "POST", signal: ctl.signal, headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messageId: id, subject, body, history, request }),
       });
-      // A signed-out request is redirected to the login page, which is HTML, not our stream.
-      if (!res.body || !res.headers.get("content-type")?.includes("ndjson")) throw new Error("Signed out: reload and sign in.");
-      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-      let buf = "";
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buf += value;
-        const lines = buf.split("\n");
-        buf = lines.pop()!;
-        for (const line of lines.filter(Boolean)) {
-          const e = JSON.parse(line) as ChatEvent;
-          if (e.type === "step") update((t) => ({ ...t, steps: [...(t.steps ?? []), e.text] }));
-          else if (e.type === "thinking") update((t) => ({ ...t, thinking: (t.thinking ?? "") + e.text }));
-          else if (e.type === "error") update((t) => ({ ...t, text: e.text, error: true }));
-          else {
-            raw += e.text;
-            const p = parseEdit(raw);
-            update((t) => ({ ...t, text: p.reply }));
-            if (p.subject !== undefined) { setUndo(before); apply(p.subject, p.body ?? before.body); }
-          }
+      for await (const e of readEvents<ChatEvent>(res)) {
+        if (e.type === "step") update((t) => ({ ...t, steps: [...(t.steps ?? []), e.text] }));
+        else if (e.type === "thinking") update((t) => ({ ...t, thinking: (t.thinking ?? "") + e.text }));
+        else if (e.type === "error") update((t) => ({ ...t, text: e.text, error: true }));
+        else {
+          raw += e.text;
+          const p = parseEdit(raw);
+          update((t) => ({ ...t, text: p.reply }));
+          if (p.subject !== undefined) { setUndo(before); apply(p.subject, p.body ?? before.body); }
         }
       }
     } catch (err) {

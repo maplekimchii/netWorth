@@ -6,6 +6,13 @@ export function today(now = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(now);
 }
 
+/** The day I say a message went out (YYYY-MM-DD), as a time on that day in TZ. For messages sent before they were recorded here. */
+export function sentOn(day: string, now = new Date()): Date {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(day))) throw new Error("The sent date must look like 2026-12-01.");
+  if (day > today(now)) throw new Error("The sent date is in the future.");
+  return day === today(now) ? now : new Date(`${day}T17:00:00Z`); // midday in Toronto
+}
+
 export function addDays(isoDate: string, days: number): string {
   const d = new Date(`${isoDate}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
@@ -101,6 +108,13 @@ export function trackOf(c: { track?: string; team?: string; title?: string }): T
 }
 
 /** Which "why this field" pitch a contact gets when their sector has no pitch of its own. */
+/** What auto-pick uses a template for (pickTemplate in lib/templating.ts). A template with no use is hand-picked only. */
+export const TEMPLATE_USES = {
+  cold: "Cold: no connection", waterloo: "Waterloo alum", shared: "Shared background",
+  nudge: "First nudge", nudge_later: "Later nudge", keep_in_touch: "Keep in touch (they replied)",
+} as const;
+export type TemplateUse = keyof typeof TEMPLATE_USES;
+
 export const ROLES = ["banking", "investing", "markets"] as const;
 export type Role = (typeof ROLES)[number];
 const ROLE_OF_TYPE: Record<string, Role> = {
