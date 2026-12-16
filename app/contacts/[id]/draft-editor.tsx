@@ -20,7 +20,7 @@ export function DraftEditor({ contactId, templates, preferredId, channel }: {
           placeholder={'Optional instructions on top of the template, e.g. "focus on their payments work, mention we both did FYDP"'} />
         <div className="row">
         <select name="templateId" defaultValue={preferredId} aria-label="Template" style={{ flex: 1, width: "auto" }}>
-          {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          {templates.map((t, i) => <option key={t.id} value={t.id}>{i + 1}. {t.name}</option>)}
         </select>
         <Submit className="btn btn-primary" pending="Drafting…">Draft with AI</Submit>
         <button type="button" className="btn btn-ghost"

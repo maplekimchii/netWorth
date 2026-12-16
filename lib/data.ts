@@ -4,13 +4,31 @@ import { db } from "@/db";
 import {
   applications, companies, contactSource, contactStatus, appStatus, contacts, emailTemplates, messageChannel, messages, profile,
 } from "@/db/schema";
-import { addDays, detectEmailFormat, today, TRACKS, TYPES, TZ } from "./format";
+import { addDays, detectEmailFormat, TEMPLATE_USES, today, TRACKS, TYPES, TZ } from "./format";
 import type { Profile } from "./templating";
 
-/** Template lists sort by kind, then by the leading number in the name ("10." after "9."), then name. */
-export const TEMPLATE_ORDER = [
-  asc(emailTemplates.kind), sql`nullif(substring(${emailTemplates.name} from '^[0-9]+'), '')::int nulls last`, asc(emailTemplates.name),
-];
+/** Template lists follow the order set on the Templates page; a template's number is its place in this list. */
+export const TEMPLATE_ORDER = [asc(emailTemplates.position), asc(emailTemplates.id)];
+
+export type TemplateValues = { name: string; kind: "initial" | "followup"; subject: string; body: string; use?: string };
+
+/** Create a template at the end of the list, or replace one. `use` left out keeps the saved one. */
+export async function saveTemplate(id: number | null, v: TemplateValues) {
+  if (!v.name.trim() || !v.body.trim()) throw new Error("A template needs a name and a body.");
+  if (v.use !== undefined && v.use !== "" && !(v.use in TEMPLATE_USES)) throw new Error(`Unknown use: ${v.use}`);
+  const [t] = id ? await db.update(emailTemplates).set(v).where(eq(emailTemplates.id, id)).returning()
+    : await db.insert(emailTemplates).values({ ...v, position: sql`(select coalesce(max(position), 0) + 1 from email_templates)` }).returning();
+  return t as typeof t | undefined;
+}
+
+/** Move a template to `place` (1 = first). The others keep their order and close the gap. */
+export async function placeTemplate(id: number, place: number) {
+  const ids = (await db.select({ id: emailTemplates.id }).from(emailTemplates).orderBy(...TEMPLATE_ORDER)).map((t) => t.id);
+  if (!ids.includes(id)) throw new Error(`No template with id ${id}.`);
+  const rest = ids.filter((x) => x !== id);
+  rest.splice(Math.max(0, Math.min(rest.length, place - 1)), 0, id);
+  await Promise.all(rest.map((tid, i) => db.update(emailTemplates).set({ position: i + 1 }).where(eq(emailTemplates.id, tid))));
+}
 
 export const STATUSES = contactStatus.enumValues;
 export const APP_STATUSES = appStatus.enumValues;

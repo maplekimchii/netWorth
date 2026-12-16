@@ -5,7 +5,7 @@ import { db } from "@/db";
 import { applications, companies, contacts, emailTemplates, messages, profile } from "@/db/schema";
 import * as ai from "./ai";
 import * as data from "./data";
-import { ROLES, SCALES, TRACKS, TYPES, sentOn, validEmailFormat } from "./format";
+import { ROLES, SCALES, TEMPLATE_USES, TRACKS, TYPES, sentOn, validEmailFormat } from "./format";
 import * as jobs from "./jobs";
 import { dataValues, parseEdit, pickTemplate, unfilled } from "./templating";
 
@@ -138,6 +138,7 @@ export const TOOLS: Tool[] = [
     run: async () => ({
       contact_statuses: data.STATUSES, application_statuses: data.APP_STATUSES, contact_types: TYPES, company_scales: SCALES,
       tracks: TRACKS, roles: ROLES, genders: data.GENDERS, channels: data.CHANNELS,
+      template_uses: TEMPLATE_USES,
       pitch_rules: "{pitch} = first non-empty of: sector pitch (infra/tech, from track or team/title keywords), role pitch (banking/investing/markets, from type or company scale), generic.",
       template_placeholders: ["first_name", "last_name", "greeting_name", "company", "title", "my_name", "my_program", "target_role", "pitch"],
       used_values: await data.contactSuggestions(),
@@ -495,25 +496,27 @@ export const TOOLS: Tool[] = [
 
   // --- templates ---
   {
-    name: "list_templates", description: "All templates with full text. {placeholders} are filled from data; [[name: instruction]] slots are written by the AI.",
+    name: "list_templates", description: "All templates in list order (position 1 first) with full text and what auto-pick uses each for. {placeholders} are filled from data; [[name: instruction]] slots are written by the AI.",
     inputSchema: obj({}),
     run: async () => db.select().from(emailTemplates).orderBy(...data.TEMPLATE_ORDER),
   },
   {
-    name: "save_template", description: "Create a template, or replace one when id is given. The number at the start of the name drives auto-pick (1 cold, 2 Waterloo alum, 3 shared background, 9 first nudge, 10 later nudge, 11 keep in touch).",
+    name: "save_template", description: "Create a template (added at the end of the list), or replace one when id is given. \"use\" is what auto-pick uses it for; the first template in list order with a use wins. Pass position to move it in the list.",
     inputSchema: obj({
-      id: I("Template id to replace; omit to create"), name: S("Name, e.g. \"7. Internship ask: direct\""),
+      id: I("Template id to replace; omit to create"), name: S("Name, e.g. \"Internship ask: direct\" (no number: the list numbers itself)"),
       kind: S("initial or followup", { enum: ["initial", "followup"] }), subject: S("Subject"), body: S("Body"),
+      use: S("Auto-pick use; \"\" = hand-picked only. On replace, omit to keep", { enum: ["", ...Object.keys(TEMPLATE_USES)] }),
+      position: I("Place in the list, 1 = first; the others shift"),
     }, ["name", "kind", "subject", "body"]),
     writes: true,
     run: async (a) => {
-      const values = { name: str(a, "name"), kind: str(a, "kind") === "followup" ? "followup" as const : "initial" as const, subject: str(a, "subject"), body: String(a.body ?? "") };
-      if (!values.name || !values.body.trim()) throw new Error("A template needs a name and a body.");
-      const id = optInt(a, "id");
-      const [t] = id ? await db.update(emailTemplates).set(values).where(eq(emailTemplates.id, id)).returning()
-        : await db.insert(emailTemplates).values(values).returning();
+      const t = await data.saveTemplate(optInt(a, "id"), {
+        name: str(a, "name"), kind: str(a, "kind") === "followup" ? "followup" : "initial", subject: str(a, "subject"), body: String(a.body ?? ""),
+        ...(has(a, "use") ? { use: str(a, "use") } : {}),
+      });
       if (!t) throw new Error("Template not found.");
-      return t;
+      if (has(a, "position")) await data.placeTemplate(t.id, int(a, "position"));
+      return (await db.select().from(emailTemplates).where(eq(emailTemplates.id, t.id)))[0];
     },
   },
   {

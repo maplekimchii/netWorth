@@ -108,6 +108,13 @@ export function trackOf(c: { track?: string; team?: string; title?: string }): T
 }
 
 /** Which "why this field" pitch a contact gets when their sector has no pitch of its own. */
+/** What auto-pick uses a template for (pickTemplate in lib/templating.ts). A template with no use is hand-picked only. */
+export const TEMPLATE_USES = {
+  cold: "Cold: no connection", waterloo: "Waterloo alum", shared: "Shared background",
+  nudge: "First nudge", nudge_later: "Later nudge", keep_in_touch: "Keep in touch (they replied)",
+} as const;
+export type TemplateUse = keyof typeof TEMPLATE_USES;
+
 export const ROLES = ["banking", "investing", "markets"] as const;
 export type Role = (typeof ROLES)[number];
 const ROLE_OF_TYPE: Record<string, Role> = {

@@ -329,14 +329,17 @@ export async function updateApplication(id: number, fd: FormData) {
 
 export async function saveTemplate(fd: FormData) {
   await requireUser();
-  const values = {
-    name: s(fd, "name"), kind: s(fd, "kind") === "followup" ? "followup" as const : "initial" as const,
+  await data.saveTemplate(optInt(s(fd, "id")), {
+    name: s(fd, "name"), kind: s(fd, "kind") === "followup" ? "followup" : "initial", use: s(fd, "use"),
     subject: s(fd, "subject"), body: String(fd.get("body") ?? ""),
-  };
-  const id = optInt(s(fd, "id"));
-  if (id) await db.update(emailTemplates).set(values).where(eq(emailTemplates.id, id));
-  else await db.insert(emailTemplates).values(values);
+  });
   go("/templates", "Template saved.");
+}
+
+export async function moveTemplate(id: number, place: number) {
+  await requireUser();
+  await data.placeTemplate(id, place);
+  refresh();
 }
 
 /** Drafts already written keep their text; a batch job using it drafts freely for the people it hasn't reached. */

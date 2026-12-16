@@ -326,7 +326,8 @@ describe("data rules", () => {
 
 describe("templating", () => {
   it("picks the default template from connection and email history", () => {
-    const tpls = [1, 2, 3, 9, 10, 11].map((n) => ({ id: n, name: `${n}. T`, kind: n >= 9 ? "followup" : "initial" }));
+    const uses = { 1: "cold", 2: "waterloo", 3: "shared", 9: "nudge", 10: "nudge_later", 11: "keep_in_touch" };
+    const tpls = Object.entries(uses).map(([n, use]) => ({ id: +n, use, kind: +n >= 9 ? "followup" : "initial" }));
     const c = { school: "", howConnected: "" }, d = new Date();
     const pick = (cc: typeof c, msgs: { kind: string; sentAt: Date | null; repliedAt: Date | null }[] = []) => pickTemplate(cc, msgs, tpls)?.id;
     expect(pick(c)).toBe(1);
@@ -856,16 +857,16 @@ describe("mcp", () => {
 
   it("drafts with the auto-picked template, then records sent and replied", async () => {
     await db.insert(schema.emailTemplates).values([
-      { name: "1. Cold", kind: "initial", subject: "Hi", body: "Hi {first_name}, cold" },
-      { name: "3. Shared", kind: "initial", subject: "Hi", body: "Hi {first_name}, shared" },
-      { name: "9. Nudge", kind: "followup", subject: "Re", body: "Hi {first_name}, nudge" },
+      { name: "Cold", use: "cold", kind: "initial", subject: "Hi", body: "Hi {first_name}, cold" },
+      { name: "Shared", use: "shared", kind: "initial", subject: "Hi", body: "Hi {first_name}, shared" },
+      { name: "Nudge", use: "nudge", kind: "followup", subject: "Re", body: "Hi {first_name}, nudge" },
     ]);
     const [{ id }] = await call("add_contacts", { contacts: [{ name: "Jane Doe", company: "RBC", email: "jane@rbc.com", how_connected: "Korean" }] });
     const d = await call("draft_message", { contact_id: id });
-    expect(d).toMatchObject({ body: "Hi Jane, shared", channel: "email", template: { name: "3. Shared" } });
+    expect(d).toMatchObject({ body: "Hi Jane, shared", channel: "email", template: { name: "Shared" } });
     await expect(call("draft_message", { contact_id: id })).rejects.toThrow("already has an unsent draft");
     await call("mark_sent", { message_id: d.message_id });
-    expect((await call("get_contact", { id })).default_template.name).toBe("9. Nudge");
+    expect((await call("get_contact", { id })).default_template.name).toBe("Nudge");
     await call("mark_replied", { message_id: d.message_id });
     expect((await call("get_contact", { id })).contact.status).toBe("replied");
   });
@@ -948,5 +949,39 @@ describe("messages sent before they were recorded", () => {
     expect((await mark("2026-10-01")).result.isError).toBeUndefined();
     expect(await data.getContact(cid)).toMatchObject({ status: "sent", nextFollowupDate: "2026-10-06" });
     expect(today((await db.select().from(schema.messages))[0].sentAt!)).toBe("2026-10-01");
+  });
+});
+
+describe("template order", () => {
+  const names = async () => (await db.select().from(schema.emailTemplates).orderBy(...data.TEMPLATE_ORDER)).map((t) => `${t.position}. ${t.name}`);
+
+  it("adds new templates at the end, moves one to a place, and keeps the use unless told", async () => {
+    await db.delete(schema.emailTemplates);
+    const v = { kind: "initial" as const, subject: "Hi", body: "Hi" };
+    const a = (await data.saveTemplate(null, { ...v, name: "A", use: "cold" }))!;
+    await data.saveTemplate(null, { ...v, name: "B" });
+    const c = (await data.saveTemplate(null, { ...v, name: "C" }))!;
+    expect(await names()).toEqual(["1. A", "2. B", "3. C"]);
+    await data.placeTemplate(c.id, 1);
+    expect(await names()).toEqual(["1. C", "2. A", "3. B"]);
+    await data.placeTemplate(c.id, 99); // past the end = last
+    expect(await names()).toEqual(["1. A", "2. B", "3. C"]);
+    expect(await data.saveTemplate(a.id, { ...v, name: "A2" })).toMatchObject({ name: "A2", use: "cold", position: 1 });
+    await expect(data.saveTemplate(a.id, { ...v, name: "A", use: "nope" })).rejects.toThrow("Unknown use");
+    await expect(data.placeTemplate(999, 1)).rejects.toThrow("No template with id 999");
+  });
+
+  it("migrates numbered names: the number becomes the use and the place, type of email first", async () => {
+    await db.delete(schema.emailTemplates);
+    await db.insert(schema.emailTemplates).values([
+      { name: "10. Later nudge", kind: "followup", subject: "s", body: "b" }, { name: "9. Nudge", kind: "followup", subject: "s", body: "b" },
+      { name: "3. Shared", kind: "initial", subject: "s", body: "b" }, { name: "Custom", kind: "initial", subject: "s", body: "b" },
+      { name: "1. Cold", kind: "initial", subject: "s", body: "b" },
+    ]);
+    const { readFileSync } = await import("node:fs");
+    for (const stmt of readFileSync("db/migrations/0014_template_order.sql", "utf8").split("--> statement-breakpoint").slice(2)) await run(sql.raw(stmt));
+    const rows = await db.select().from(schema.emailTemplates).orderBy(...data.TEMPLATE_ORDER);
+    expect(rows.map((t) => `${t.position}. ${t.name} [${t.use}]`)).toEqual(
+      ["1. Cold [cold]", "2. Shared [shared]", "3. Custom []", "4. Nudge [nudge]", "5. Later nudge [nudge_later]"]);
   });
 });

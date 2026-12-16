@@ -21,7 +21,7 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
   if (!c) notFound();
   const [msgs, tpls] = await Promise.all([
     db.select().from(messages).where(eq(messages.contactId, id)).orderBy(asc(messages.id)),
-    db.select({ id: emailTemplates.id, name: emailTemplates.name, kind: emailTemplates.kind })
+    db.select({ id: emailTemplates.id, name: emailTemplates.name, kind: emailTemplates.kind, use: emailTemplates.use })
       .from(emailTemplates).orderBy(...TEMPLATE_ORDER),
   ]);
   const preferred = pickTemplate(c, msgs, tpls);

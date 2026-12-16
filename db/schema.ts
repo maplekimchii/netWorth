@@ -86,6 +86,10 @@ export const emailTemplates = pgTable("email_templates", {
   kind: messageKind("kind").notNull(),
   subject: text("subject").notNull(),
   body: text("body").notNull(),
+  /** Place in the list, 1 first; shown as the template's number. */
+  position: integer("position").notNull().default(0),
+  /** What auto-pick uses it for: a key of TEMPLATE_USES (lib/format.ts), or "" for hand-picked only. */
+  use: text("use").notNull().default(""),
 });
 
 export const messages = pgTable("messages", {

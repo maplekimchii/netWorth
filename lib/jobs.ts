@@ -110,7 +110,7 @@ async function draftItem(job: typeof jobs.$inferSelect, contactId: number) {
   // No template on the job means Auto: pick one per contact.
   const tpl = job.templateId
     ? (await db.select().from(emailTemplates).where(eq(emailTemplates.id, job.templateId)))[0]
-    : pickTemplate(c, prior, await db.select().from(emailTemplates));
+    : pickTemplate(c, prior, await db.select().from(emailTemplates).orderBy(...TEMPLATE_ORDER));
   if (!tpl) return { status: "failed" as const, error: "No template found." };
   const channel = defaultChannel(c);
   const { subject, body } = await ai.draft(tpl, profile, c, co ?? null, prior, job.instruction, channel);
