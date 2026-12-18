@@ -151,6 +151,18 @@ describe("data rules", () => {
     expect(await count()).toBe(1);
   });
 
+  it("a new first email reopens a closed contact; a follow-up does not", async () => {
+    const cid = (await data.addContact("Jane Doe", "paste", "Stripe"))!;
+    const state = async () => { const c = (await data.getContact(cid))!; return [c.status, c.nextFollowupDate, c.followupCount]; };
+    await data.markSent(await data.recordDraft(cid, "initial", "Hi", "Body"), new Date("2026-10-01T09:00:00Z"));
+    await data.markSent(await data.recordDraft(cid, "followup", "Re: Hi", "Nudge"), new Date("2026-10-08T09:00:00Z"));
+    await data.setStatus(cid, "dead");
+    await data.markSent(await data.recordDraft(cid, "followup", "Re: Hi", "Nudge 2"), new Date("2026-10-15T09:00:00Z"));
+    expect(await state()).toEqual(["dead", null, 1]);
+    await data.markSent(await data.recordDraft(cid, "initial", "New role", "Body"), new Date("2026-11-02T09:00:00Z"));
+    expect(await state()).toEqual(["sent", "2026-11-07", 0]);
+  });
+
   it("filters drafts by the contact and their company", async () => {
     const jane = (await data.addContact("Jane Doe", "paste", "RBC", { howConnected: "Waterloo alum, Korean" }))!;
     const bo = (await data.addContact("Bo Wu", "paste", "Figma"))!;

@@ -391,7 +391,7 @@ export async function markSent(messageId: number, sentAt = new Date(), channel?:
     status: "sent",
     nextFollowupDate: await followupDue(today(sentAt)),
     followupCount: m.kind === "followup" ? sql`${contacts.followupCount} + 1` : 0, // a first email starts a new thread
-  }).where(and(eq(contacts.id, m.contactId), inArray(contacts.status, OPEN)));
+  }).where(and(eq(contacts.id, m.contactId), m.kind === "initial" ? undefined : inArray(contacts.status, OPEN))); // a new thread reopens a closed contact
 }
 
 export async function markReplied(messageId: number, repliedAt = new Date()) {
