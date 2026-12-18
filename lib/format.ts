@@ -45,10 +45,30 @@ export function composeUrl(to: string, subject: string, body: string): string {
 const OUTLOOK_STYLE = "font-family: Aptos, Aptos_EmbeddedFont, Aptos_MSFontService, Calibri, Helvetica, sans-serif; "
   + "font-size: 12pt; color: rgb(0, 0, 0);";
 
-/** A plain-text email body as Outlook's own HTML, one styled div per line. */
+/** **bold** and *italic* (or _italic_) inside one line. An underscore inside a word (first_last@x.com) is left alone. */
+function inline(s: string) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/\*\*(\S(?:.*?\S)?)\*\*/g, "<b>$1</b>")
+    .replace(/(^|\W)([*_])(\S(?:.*?\S)?)\2(?=\W|$)/g, "$1<i>$3</i>");
+}
+
+/** A plain-text email body as Outlook's own HTML, one styled div per line. Lines starting "- " or "1. " become lists. */
 export function outlookHtml(body: string) {
-  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  return body.split("\n").map((line) => `<div class="elementToProof" style="${OUTLOOK_STYLE}">${esc(line) || "<br>"}</div>`).join("");
+  const out: string[] = [];
+  let list: { tag: "ul" | "ol"; items: string[] } | null = null;
+  const flush = () => {
+    if (list) out.push(`<${list.tag} style="${OUTLOOK_STYLE} margin: 0;">${list.items.map((i) => `<li>${i}</li>`).join("")}</${list.tag}>`);
+    list = null;
+  };
+  for (const line of body.split(/\r?\n/)) {
+    const m = /^\s*(?:([-*•])|\d+[.)])\s+(.*)$/.exec(line);
+    const tag = m ? (m[1] ? "ul" : "ol") : null;
+    if (list && list.tag !== tag) flush();
+    if (m && tag) (list ??= { tag, items: [] }).items.push(inline(m[2]));
+    else out.push(`<div class="elementToProof" style="${OUTLOOK_STYLE}">${inline(line) || "<br>"}</div>`);
+  }
+  flush();
+  return out.join("");
 }
 
 /** LinkedIn message length cap: fits a connection request note (300 characters with Premium; free accounts get 200). */

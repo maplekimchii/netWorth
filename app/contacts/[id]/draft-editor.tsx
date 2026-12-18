@@ -36,7 +36,7 @@ export function DraftEditor({ contactId, templates, preferredId, channel }: {
           <input type="hidden" name="channel" value={d.channel} />
           {d.channel === "linkedin" ? <p className="muted small">LinkedIn message: no email on file. Keep it under {LINKEDIN_LIMIT} characters.</p>
             : <label className="field"><span>Subject</span><input name="subject" defaultValue={d.subject} /></label>}
-          <label className="field"><span>{d.channel === "linkedin" ? "Message" : "Body"}</span>
+          <label className="field"><span>{d.channel === "linkedin" ? "Message" : <>Body <span className="hint">**bold**, *italic*, lines starting &quot;- &quot; or &quot;1. &quot; become lists</span></>}</span>
             <textarea name="body" rows={d.channel === "linkedin" ? 6 : 14} defaultValue={d.body} /></label>
           <div className="row" style={{ justifyContent: "flex-end" }}><Submit className="btn btn-primary">Save draft</Submit></div>
         </form>

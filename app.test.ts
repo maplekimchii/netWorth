@@ -12,7 +12,7 @@ import * as jobs from "@/lib/jobs";
 import { buildTree, parseLevels, type GraphContact } from "@/lib/graph";
 import { handleRpc } from "@/lib/mcp";
 import * as addin from "@/app/api/addin/route";
-import { applyEmailFormat, composeUrl, detectEmailFormat, niceDate, safeUrl, today, validEmailFormat } from "@/lib/format";
+import { applyEmailFormat, composeUrl, outlookHtml, detectEmailFormat, niceDate, safeUrl, today, validEmailFormat } from "@/lib/format";
 import { AIError, applySlots, dataValues, extractSlots, fillData, parseEdit, parseJson, pickTemplate, unfilled, type Profile } from "@/lib/templating";
 
 vi.mock("@/db", async () => {
@@ -591,6 +591,13 @@ describe("format", () => {
     expect(u.origin + u.pathname).toBe("https://outlook.office.com/mail/deeplink/compose");
     expect(u.searchParams.get("body")).toBe("Line 1\nA & B");
     expect(u.search).not.toContain("+");
+  });
+
+  it("turns **bold**, *italic* and - / 1. lines into Outlook HTML", () => {
+    const h = outlookHtml("Hi **Jane** & *team*,\r\n- one\r\n- _two_\r\n1. first\r\nmail first_last@x.com, 2 * 3 * 4");
+    expect(h).toContain("Hi <b>Jane</b> &amp; <i>team</i>,");
+    expect(h).toMatch(/<ul [^>]*><li>one<\/li><li><i>two<\/i><\/li><\/ul><ol [^>]*><li>first<\/li><\/ol>/);
+    expect(h).toContain("first_last@x.com, 2 * 3 * 4</div>");
   });
 });
 
