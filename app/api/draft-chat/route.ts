@@ -7,7 +7,7 @@ import { companies, messages } from "@/db/schema";
 import * as ai from "@/lib/ai";
 import * as data from "@/lib/data";
 import { plural } from "@/lib/format";
-import { AIError } from "@/lib/templating";
+import { AIError, latestThread } from "@/lib/templating";
 
 export type ChatEvent = { type: "step" | "thinking" | "text" | "error"; text: string };
 
@@ -28,10 +28,11 @@ export async function POST(req: Request) {
         send({ type: "step", text: `Read ${c.name}'s details and notes` });
         const [co] = c.companyId ? await db.select().from(companies).where(eq(companies.id, c.companyId)) : [];
         if (co) send({ type: "step", text: `Read ${co.name} notes and news` });
-        const prior = (await db.select().from(messages).where(eq(messages.contactId, c.id)).orderBy(messages.id))
+        const all = (await db.select().from(messages).where(eq(messages.contactId, c.id)).orderBy(messages.id))
           .filter((p) => p.id !== m.id);
+        const prior = m.kind === "initial" ? [] : latestThread(all); // same thread editPrompt shows the AI
         if (prior.length) send({ type: "step", text: `Read ${plural(prior.length, "earlier email")}` });
-        const prompt = ai.editPrompt({ subject: String(a.subject), body: String(a.body), channel: m.channel }, history, String(a.request),
+        const prompt = ai.editPrompt({ kind: m.kind, subject: String(a.subject), body: String(a.body), channel: m.channel }, history, String(a.request),
           await data.getProfile(), c, co ?? null, prior);
         for await (const e of ai.streamEdit(prompt)) send(e);
       } catch (e) {

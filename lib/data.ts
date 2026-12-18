@@ -5,7 +5,7 @@ import {
   applications, companies, contactSource, contactStatus, appStatus, contacts, emailTemplates, messageChannel, messages, profile,
 } from "@/db/schema";
 import { addDays, detectEmailFormat, TEMPLATE_USES, today, TRACKS, TYPES, TZ } from "./format";
-import type { Profile } from "./templating";
+import { latestThread, type Profile } from "./templating";
 
 /** Template lists follow the order set on the Templates page; a template's number is its place in this list. */
 export const TEMPLATE_ORDER = [asc(emailTemplates.position), asc(emailTemplates.id)];
@@ -346,9 +346,12 @@ export async function deleteMessage(messageId: number) {
   await db.update(contacts).set({
     status: left.some((x) => !x.sentAt) ? "drafted" : last ? "sent" : "to_contact",
     nextFollowupDate: last ? await followupDue(today(last)) : null,
-    followupCount: sent.filter((x) => x.kind === "followup").length,
+    followupCount: threadFollowups(left),
   }).where(and(eq(contacts.id, contactId), inArray(contacts.status, OPEN)));
 }
+
+/** Follow-ups sent in the newest thread: a new first email starts the count over. */
+const threadFollowups = (msgs: { kind: string; sentAt: Date | null }[]) => latestThread(msgs).filter((x) => x.kind === "followup").length;
 
 /** Unsent drafts, newest first; or with `sent`, sent emails, most recently sent first. */
 /** Park an unsent draft in Later, or bring it back. */
@@ -373,9 +376,9 @@ export async function markUnsent(messageId: number) {
     .where(and(eq(messages.id, messageId), isNotNull(messages.sentAt), isNull(messages.repliedAt)))
     .returning({ contactId: messages.contactId, kind: messages.kind });
   if (!m) return;
+  const left = await db.select({ kind: messages.kind, sentAt: messages.sentAt }).from(messages).where(eq(messages.contactId, m.contactId));
   await db.update(contacts).set({
-    status: "drafted", nextFollowupDate: null,
-    followupCount: sql`greatest(${contacts.followupCount} - ${m.kind === "followup" ? 1 : 0}, 0)`,
+    status: "drafted", nextFollowupDate: null, followupCount: threadFollowups(left),
   }).where(and(eq(contacts.id, m.contactId), eq(contacts.status, "sent")));
 }
 
@@ -387,7 +390,7 @@ export async function markSent(messageId: number, sentAt = new Date(), channel?:
   await db.update(contacts).set({
     status: "sent",
     nextFollowupDate: await followupDue(today(sentAt)),
-    followupCount: sql`${contacts.followupCount} + ${m.kind === "followup" ? 1 : 0}`,
+    followupCount: m.kind === "followup" ? sql`${contacts.followupCount} + 1` : 0, // a first email starts a new thread
   }).where(and(eq(contacts.id, m.contactId), inArray(contacts.status, OPEN)));
 }
 

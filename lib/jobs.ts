@@ -103,8 +103,6 @@ async function draftItem(job: typeof jobs.$inferSelect, contactId: number) {
   const c = await getContact(contactId);
   if (!c) return { status: "failed" as const, error: "Contact was deleted." };
   const prior = await db.select().from(messages).where(eq(messages.contactId, contactId)).orderBy(asc(messages.id));
-  // ponytail: also stops a second open tab from drafting the same person twice in most cases; a claim column if it ever matters.
-  if (prior.some((m) => !m.sentAt)) return { status: "failed" as const, error: "Already has an unsent draft." };
   const [co] = c.companyId ? await db.select().from(companies).where(eq(companies.id, c.companyId)) : [];
   const profile = await getDraftProfile();
   // No template on the job means Auto: pick one per contact.
@@ -112,6 +110,11 @@ async function draftItem(job: typeof jobs.$inferSelect, contactId: number) {
     ? (await db.select().from(emailTemplates).where(eq(emailTemplates.id, job.templateId)))[0]
     : pickTemplate(c, prior, await db.select().from(emailTemplates).orderBy(...TEMPLATE_ORDER));
   if (!tpl) return { status: "failed" as const, error: "No template found." };
+  // One open draft per kind, so a first email for a new thread can sit beside a follow-up on the old one.
+  // ponytail: also stops a second open tab from drafting the same person twice in most cases; a claim column if it ever matters.
+  if (prior.some((m) => !m.sentAt && m.kind === tpl.kind)) {
+    return { status: "failed" as const, error: `Already has an unsent ${tpl.kind === "initial" ? "first email" : "follow-up"}.` };
+  }
   const channel = defaultChannel(c);
   const { subject, body } = await ai.draft(tpl, profile, c, co ?? null, prior, job.instruction, channel);
   return { status: "done" as const, messageId: await recordDraft(contactId, tpl.kind, subject, body, channel) };

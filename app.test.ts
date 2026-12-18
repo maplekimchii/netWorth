@@ -14,7 +14,7 @@ import { runAgent, type AgentEvent, type AgentRequest } from "@/lib/agent";
 import { handleRpc } from "@/lib/mcp";
 import * as addin from "@/app/api/addin/route";
 import { applyEmailFormat, composeUrl, outlookHtml, detectEmailFormat, niceDate, safeUrl, today, validEmailFormat } from "@/lib/format";
-import { AIError, applySlots, dataValues, extractSlots, fillData, parseEdit, parseJson, pickTemplate, unfilled, type Profile } from "@/lib/templating";
+import { AIError, applySlots, dataValues, extractSlots, fillData, parseEdit, parseJson, pickTemplate, threads, unfilled, type Profile } from "@/lib/templating";
 
 vi.mock("@/db", async () => {
   const { PGlite } = await import("@electric-sql/pglite");
@@ -134,6 +134,21 @@ describe("data rules", () => {
     await data.deleteMessage(first);
     expect(await state()).toEqual(["to_contact", null, 0]);
     expect(await data.listDrafts("sent")).toHaveLength(0);
+  });
+
+  it("a new first email starts a new thread: the follow-up count starts over, and undoing it restores the old count", async () => {
+    const cid = (await data.addContact("Jane Doe", "paste", "Stripe"))!;
+    const count = async () => (await data.getContact(cid))!.followupCount;
+    await data.markSent(await data.recordDraft(cid, "initial", "Hi", "Body"), new Date("2026-10-01T09:00:00Z"));
+    await data.markSent(await data.recordDraft(cid, "followup", "Re: Hi", "Nudge"), new Date("2026-10-08T09:00:00Z"));
+    const fresh = await data.recordDraft(cid, "initial", "New role", "Body");
+    await data.recordDraft(cid, "followup", "Re: Hi", "Nudge 2"); // two open drafts, one per thread
+    expect(await data.listDrafts()).toHaveLength(2);
+    expect(await count()).toBe(1);
+    await data.markSent(fresh, new Date("2026-10-15T09:00:00Z"));
+    expect(await count()).toBe(0);
+    await data.markUnsent(fresh);
+    expect(await count()).toBe(1);
   });
 
   it("filters drafts by the contact and their company", async () => {
@@ -338,6 +353,18 @@ describe("templating", () => {
     expect(pick(c, [{ kind: "initial", sentAt: d, repliedAt: null }])).toBe(9);
     expect(pick(c, [{ kind: "initial", sentAt: d, repliedAt: null }, { kind: "followup", sentAt: d, repliedAt: null }])).toBe(10);
     expect(pick(c, [{ kind: "initial", sentAt: d, repliedAt: d }])).toBe(11);
+    // A new first email starts a new thread: nudges and replies before it don't count.
+    const later = new Date(+d + 1000);
+    expect(pick(c, [{ kind: "initial", sentAt: d, repliedAt: d }, { kind: "followup", sentAt: d, repliedAt: null },
+      { kind: "initial", sentAt: later, repliedAt: null }])).toBe(9);
+  });
+  it("groups messages into threads by send time", () => {
+    const t = (s: number | null) => (s === null ? null : new Date(Date.UTC(2026, 9, s)));
+    const m = (id: number, kind: string, s: number | null) => ({ id, kind, sentAt: t(s) });
+    // ids are creation order; the second first email was drafted before the old thread's nudge went out
+    const g = threads([m(1, "initial", 1), m(2, "initial", 9), m(3, "followup", 5), m(4, "followup", 12), m(5, "followup", null), m(6, "initial", null)]);
+    expect(g.map((x) => x.map((y) => y.id))).toEqual([[1, 3], [2, 4, 5], [6]]);
+    expect(threads([m(1, "followup", null)]).map((x) => x.map((y) => y.id))).toEqual([[1]]);
   });
   it("fills {pitch} from the contact's track, guessing it from team and title, with Generic as fallback", () => {
     const p = { targetRoles: "", pitchGeneric: "G", pitchInfra: "I", pitchTech: "", pitchBanking: "B", pitchInvesting: "V", pitchMarkets: "" } as Profile;
@@ -398,7 +425,7 @@ describe("ai", () => {
   });
 
   it("tells the AI a follow-up is a follow-up and when I last wrote", () => {
-    const prior = [{ subject: "Hi", body: "", sentAt: new Date("2026-10-01T14:00:00Z") }];
+    const prior = [{ kind: "initial", subject: "Hi", body: "", sentAt: new Date("2026-10-01T14:00:00Z") }];
     expect(ai.occasion({ name: "Nudge", kind: "followup" }, contact, prior))
       .toBe('follow-up; I emailed Cher on Oct 1 and have had no reply (template "Nudge")');
   });
@@ -427,7 +454,7 @@ describe("ai", () => {
   });
 
   it("says a follow-up comes after a LinkedIn message when that is how I last wrote", () => {
-    const prior = [{ subject: "", body: "", sentAt: new Date("2026-10-01T14:00:00Z"), channel: "linkedin" }];
+    const prior = [{ kind: "initial", subject: "", body: "", sentAt: new Date("2026-10-01T14:00:00Z"), channel: "linkedin" }];
     expect(ai.occasion({ name: "Nudge", kind: "followup" }, contact, prior))
       .toBe('follow-up; I messaged Cher on LinkedIn on Oct 1 and have had no reply (template "Nudge")');
   });
@@ -440,7 +467,7 @@ describe("ai", () => {
 
   it("builds the draft-chat prompt with the draft and conversation, no voice samples", () => {
     const history = [{ role: "me" as const, text: "warmer" }, { role: "ai" as const, text: "Warmed it up." }];
-    const input = ai.editPrompt({ subject: "Hi", body: "Long body" }, history, "shorter", profile, contact, null, []);
+    const input = ai.editPrompt({ kind: "initial", subject: "Hi", body: "Long body" }, history, "shorter", profile, contact, null, []);
     expect(input).toContain("<current_draft>\nSubject: Hi\n\nLong body\n</current_draft>");
     expect(input).toContain("Me: warmer\nYou: Warmed it up.");
     expect(input).toContain("My request: shorter");
@@ -651,7 +678,7 @@ describe("batch jobs", () => {
     const job = await runAll(await jobs.createJob("draft", "be personable", 1, [a, b]));
     expect(job.status).toBe("done");
     expect(job.items.map((i) => [i.name, i.status, i.error])).toEqual([
-      ["Ann Lee", "done", null], ["Bob Roe", "failed", "Already has an unsent draft."],
+      ["Ann Lee", "done", null], ["Bob Roe", "failed", "Already has an unsent first email."],
     ]);
     expect(String(openaiCalls[0].input)).toContain("be personable");
     expect((await data.listDrafts()).map((d) => d.m.subject).sort()).toEqual(["Existing", "Waterloo student interested in Figma"]);
@@ -871,7 +898,7 @@ describe("mcp", () => {
     const [{ id }] = await call("add_contacts", { contacts: [{ name: "Jane Doe", company: "RBC", email: "jane@rbc.com", how_connected: "Korean" }] });
     const d = await call("draft_message", { contact_id: id });
     expect(d).toMatchObject({ body: "Hi Jane, shared", channel: "email", template: { name: "Shared" } });
-    await expect(call("draft_message", { contact_id: id })).rejects.toThrow("already has an unsent draft");
+    await expect(call("draft_message", { contact_id: id })).rejects.toThrow("already has an unsent first email draft");
     await call("mark_sent", { message_id: d.message_id });
     expect((await call("get_contact", { id })).default_template.name).toBe("Nudge");
     await call("mark_replied", { message_id: d.message_id });

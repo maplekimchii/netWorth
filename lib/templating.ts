@@ -64,11 +64,34 @@ function greetingName(first: string, last: string, fullName: string, title: stri
 
 /** The default template for a contact: the one whose "use" fits their connection and email history.
  * Falls back to the first template of the right kind when no template has that use. */
+type ThreadMsg = { kind: string; sentAt: Date | null };
+
+/** A contact's messages as threads, oldest first. Each sent first email starts a thread, and follow-ups sent after it join it.
+ * An unsent follow-up joins the newest thread; an unsent first email is a new thread of its own. */
+export function threads<T extends ThreadMsg>(msgs: T[]): T[][] {
+  const out: T[][] = [];
+  for (const m of msgs.filter((x) => x.sentAt).sort((a, b) => +a.sentAt! - +b.sentAt!)) {
+    if (m.kind === "initial" || !out.length) out.push([m]);
+    else out[out.length - 1].push(m);
+  }
+  const last = out.length - 1;
+  for (const m of msgs.filter((x) => !x.sentAt)) {
+    if (m.kind === "followup" && last >= 0) out[last].push(m);
+    else out.push([m]);
+  }
+  return out;
+}
+
+/** The sent messages of the newest thread: what a follow-up continues. */
+export function latestThread<T extends ThreadMsg>(msgs: T[]): T[] {
+  return threads(msgs.filter((m) => m.sentAt)).at(-1) ?? [];
+}
+
 export function pickTemplate<T extends { id: number; kind: string; use: string }>(
-  c: { school: string; howConnected: string }, msgs: { kind: string; sentAt: Date | null; repliedAt: Date | null }[], tpls: T[],
+  c: { school: string; howConnected: string }, all: { kind: string; sentAt: Date | null; repliedAt: Date | null }[], tpls: T[],
 ): T | undefined {
-  const sent = msgs.filter((m) => m.sentAt);
-  const use: TemplateUse = msgs.some((m) => m.repliedAt) ? "keep_in_touch"
+  const sent = latestThread(all); // only the newest thread counts: a new first email starts the nudges over
+  const use: TemplateUse = sent.some((m) => m.repliedAt) ? "keep_in_touch"
     : sent.length ? (sent.some((m) => m.kind === "followup") ? "nudge_later" : "nudge")
     : /waterloo/i.test(`${c.school} ${c.howConnected}`) ? "waterloo"
     : c.howConnected.trim() ? "shared" : "cold";
