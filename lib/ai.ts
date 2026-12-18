@@ -1,7 +1,7 @@
 // OpenAI calls (Responses API). Port of v1 ai.py; prompts unchanged.
 import OpenAI from "openai";
 import {
-  AIError, applySlots, dataValues, extractSlots, fillData, parseJson, type Profile,
+  AIError, applySlots, dataValues, extractSlots, fillData, latestThread, parseJson, type Profile,
   EDIT_MARKER,
 } from "./templating";
 import { ALL_SCALES, LINKEDIN_LIMIT, TYPES, TZ } from "./format";
@@ -135,7 +135,10 @@ export type DraftContact = {
   name: string; title: string; company: string | null; howConnected: string; notes: string; gender: string; location: string; type?: string;
 };
 export type DraftCompany = { name: string; notes: string; news: string; scale?: string } | null;
-export type PriorMessage = { subject: string; body: string; sentAt: Date | null; channel?: string };
+export type PriorMessage = { kind: string; subject: string; body: string; sentAt: Date | null; channel?: string };
+
+/** What the AI sees as earlier messages: nothing for a first email (a new thread), else the newest thread. */
+const threadFor = (kind: string, prior: PriorMessage[]) => (kind === "initial" ? [] : latestThread(prior));
 export type Channel = "email" | "linkedin";
 
 function context(p: Profile, c: DraftContact, co: DraftCompany, prior: PriorMessage[]) {
@@ -198,9 +201,10 @@ export type EditEvent = { type: "thinking" | "text"; text: string };
 
 /** Prompt for one chat turn. The reply is plain text so it can stream: a note to me, then EDIT_MARKER and the full draft. */
 export function editPrompt(
-  current: { subject: string; body: string; channel?: string }, history: ChatTurn[], request: string,
-  profile: Profile, contact: DraftContact, company: DraftCompany, prior: PriorMessage[],
+  current: { kind: string; subject: string; body: string; channel?: string }, history: ChatTurn[], request: string,
+  profile: Profile, contact: DraftContact, company: DraftCompany, all: PriorMessage[],
 ) {
+  const prior = threadFor(current.kind, all);
   const chat = history.map((t) => `${t.role === "me" ? "Me" : "You"}: ${t.text}`).join("\n");
   return `${context(profile, contact, company, prior)}
 
@@ -233,8 +237,9 @@ export async function* streamEdit(prompt: string): AsyncGenerator<EditEvent> {
  * A LinkedIn draft is the filled email, rewritten short by `toLinkedin`. */
 export async function draft(
   template: { name: string; kind: "initial" | "followup"; subject: string; body: string }, profile: Profile, contact: DraftContact,
-  company: DraftCompany, prior: PriorMessage[], extra = "", channel: Channel = "email",
+  company: DraftCompany, all: PriorMessage[], extra = "", channel: Channel = "email",
 ): Promise<{ subject: string; body: string }> {
+  const prior = threadFor(template.kind, all);
   const values = dataValues(profile, { ...contact, scale: company?.scale });
   let subject = fillData(template.subject, values), body = fillData(template.body, values);
   const filledTemplate = `Subject: ${subject}\n\n${body}`;

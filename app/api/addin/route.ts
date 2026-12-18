@@ -10,7 +10,8 @@ import { authorized } from "@/lib/token";
 
 const unauthorized = () => Response.json({ error: "Wrong or missing token." }, { status: 401 });
 
-/** ?email=a@x.com&email=b@y.com (the email's To and From): the first one that's a saved contact, with their newest unsent draft. */
+/** ?email=a@x.com&email=b@y.com (the email's To and From): the first one that's a saved contact, with their newest unsent draft.
+ * A follow-up wins over a first email: the add-in replies in an existing thread. */
 export async function GET(req: Request) {
   if (!authorized(req)) return unauthorized();
   const emails = new URL(req.url).searchParams.getAll("email").map((e) => e.trim().toLowerCase()).filter(Boolean);
@@ -19,7 +20,7 @@ export async function GET(req: Request) {
   const c = hit && (await getContact(hit.id));
   if (!c) return Response.json({ contact: null, emails });
   const [d] = await db.select().from(messages).where(and(eq(messages.contactId, c.id), isNull(messages.sentAt)))
-    .orderBy(desc(messages.createdAt)).limit(1);
+    .orderBy(desc(sql`${messages.kind} = 'followup'`), desc(messages.createdAt)).limit(1);
   return Response.json({
     contact: { id: c.id, name: c.name, company: c.company, status: c.status },
     draft: d ? { id: d.id, subject: d.subject, body: d.body, html: outlookHtml(d.body), channel: d.channel } : null,

@@ -368,7 +368,7 @@ export const TOOLS: Tool[] = [
     },
   },
   {
-    name: "draft_message", description: "AI-draft a message for a contact from a template and save it as an unsent draft (the user reviews and sends it). Leave template_id out to auto-pick like the app. Email when the contact has an email, else a short LinkedIn message. Fails if they already have an unsent draft.",
+    name: "draft_message", description: "AI-draft a message for a contact from a template and save it as an unsent draft (the user reviews and sends it). Leave template_id out to auto-pick like the app. Email when the contact has an email, else a short LinkedIn message. Fails if they already have an unsent draft of the same kind (a new first email can sit beside an unsent follow-up: it starts a new thread).",
     inputSchema: obj({
       contact_id: I("Contact id"), template_id: I("Template id; omit to auto-pick"),
       instruction: S("Optional one-off instruction, e.g. \"mention we met at the CFA event\""),
@@ -378,11 +378,13 @@ export const TOOLS: Tool[] = [
     run: async (a) => {
       const id = int(a, "contact_id");
       const save = a.save !== false;
-      if (save) {
-        const open = await db.select({ id: messages.id }).from(messages).where(and(eq(messages.contactId, id), sql`${messages.sentAt} is null`));
-        if (open.length) throw new Error(`Contact already has an unsent draft (message ${open[0].id}). Revise or delete it instead.`);
-      }
       const d = await jobs.draftFor(id, optInt(a, "template_id"), str(a, "instruction"));
+      if (save) {
+        // ponytail: checked after drafting because auto-pick decides the kind; costs one wasted AI call when it trips
+        const [open] = await db.select({ id: messages.id }).from(messages)
+          .where(and(eq(messages.contactId, id), sql`${messages.sentAt} is null`, eq(messages.kind, d.kind)));
+        if (open) throw new Error(`Contact already has an unsent ${d.kind === "initial" ? "first email" : "follow-up"} draft (message ${open.id}). Revise or delete it instead.`);
+      }
       const message_id = save ? await data.recordDraft(id, d.kind, d.subject, d.body, d.channel) : undefined;
       return { message_id, ...d, unfilled: unfilled(`${d.subject}\n${d.body}`) };
     },
@@ -420,7 +422,7 @@ export const TOOLS: Tool[] = [
       if (m.sentAt) throw new Error("That message was already sent.");
       const c = await contactOrThrow(m.contactId);
       const prior = (await db.select().from(messages).where(eq(messages.contactId, c.id)).orderBy(asc(messages.id))).filter((p) => p.id !== m.id);
-      const prompt = ai.editPrompt({ subject: m.subject, body: m.body, channel: m.channel }, [], str(a, "request"),
+      const prompt = ai.editPrompt({ kind: m.kind, subject: m.subject, body: m.body, channel: m.channel }, [], str(a, "request"),
         await data.getProfile(), c, await companyRow(c.companyId), prior);
       let text = "";
       for await (const e of ai.streamEdit(prompt)) if (e.type === "text") text += e.text;

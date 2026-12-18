@@ -9,7 +9,7 @@ import { ContactDetails, ContactFormFields } from "@/components/ui";
 import { db } from "@/db";
 import { emailTemplates, messages } from "@/db/schema";
 import { defaultChannel, getContact, STATUSES, TEMPLATE_ORDER } from "@/lib/data";
-import { pickTemplate } from "@/lib/templating";
+import { pickTemplate, threads } from "@/lib/templating";
 import { niceDate } from "@/lib/format";
 import { requireUser } from "@/lib/session";
 import { DraftEditor } from "./draft-editor";
@@ -25,7 +25,7 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
       .from(emailTemplates).orderBy(...TEMPLATE_ORDER),
   ]);
   const preferred = pickTemplate(c, msgs, tpls);
-  const latestId = msgs.at(-1)?.id;
+  const groups = threads(msgs).toReversed(); // newest thread first
 
   return (
     <>
@@ -51,10 +51,14 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
 
           <section className="card" aria-labelledby="hist-h">
             <div className="card-head"><h2 id="hist-h">Email history</h2><span className="meta">{msgs.length}</span></div>
-            {msgs.length ? (
+            {msgs.length ? groups.map((t) => {
+              const lastSentId = t.filter((m) => m.sentAt).at(-1)?.id;
+              return (
+              <div key={t[0].id}>
+                {groups.length > 1 && <h3 className="thread-h">Thread: {t[0].kind === "initial" ? t[0].subject || "LinkedIn message" : "follow-ups"}</h3>}
               <ol className="timeline">
-                {msgs.toReversed().map((m) => {
-                  const latest = m.id === latestId;
+                {t.toReversed().map((m) => {
+                  const latest = m.id === lastSentId;
                   return (
                     <li key={m.id} className={m.repliedAt ? "replied" : m.sentAt ? "sent" : ""}>
                       <div className="title">{m.subject}</div>
@@ -77,7 +81,9 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
                   );
                 })}
               </ol>
-            ) : <p className="empty">No emails yet. Draft the first one above.</p>}
+              </div>
+              );
+            }) : <p className="empty">No emails yet. Draft the first one above.</p>}
           </section>
         </div>
 
