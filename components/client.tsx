@@ -2,7 +2,7 @@
 import { Trash2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { composeUrl, label as pretty, outlookHtml, safeUrl } from "@/lib/format";
 
@@ -194,6 +194,38 @@ export function Shortcuts() {
         <div><dt><kbd>⌘</kbd> <kbd>K</kbd></dt><dd>Assistant</dd></div>
         <div><dt><kbd>?</kbd></dt><dd>Show or hide this</dd></div>
       </dl>
+    </div>
+  );
+}
+
+/** A value with a copy button: the MCP URL, a command, a new API key. */
+export function CopyField({ value, label, secret }: { value: string; label: string; secret?: boolean }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="copy-field">
+      <code className={secret ? "secret" : undefined} aria-label={label}>{value}</code>
+      <button type="button" className="btn btn-sm" onClick={() => {
+        void navigator.clipboard.writeText(value).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); });
+      }}>{copied ? "Copied" : "Copy"}</button>
+    </div>
+  );
+}
+
+/** Creates an API key and shows it once; it's never shown again (only its hash is stored). */
+export function NewKeyForm({ action }: { action: (prev: { key?: string; name?: string } | null, fd: FormData) => Promise<{ key?: string; name?: string }> }) {
+  const [state, formAction] = useActionState(action, null);
+  return (
+    <div className="stack" style={{ gap: 10 }}>
+      <form action={formAction} className="row">
+        <input name="name" placeholder="What it's for, e.g. Outlook add-in" maxLength={60} required className="spacer" aria-label="Key name" />
+        <Submit className="btn" pending="Creating…">Create key</Submit>
+      </form>
+      {state?.key && (
+        <div className="new-key" role="status">
+          <p className="small"><strong>{state.name}</strong>: copy it now. You won&apos;t see it again.</p>
+          <CopyField value={state.key} label="New API key" secret />
+        </div>
+      )}
     </div>
   );
 }

@@ -144,3 +144,39 @@ export const graphViews = pgTable("graph_views", {
   name: text("name").notNull(),
   levels: jsonb("levels").$type<string[]>().notNull(),
 });
+
+// --- connections: OAuth 2.1 for MCP clients (Claude, Claude Code, ...), plus API keys for the Outlook add-in and scripts ---
+
+export const tokenKind = pgEnum("token_kind", ["code", "access", "refresh", "key"]);
+
+/** An app that can ask to connect: registered on the fly (RFC 7591), or an https URL to its metadata document. */
+export const oauthClients = pgTable("oauth_clients", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull().default(""),
+  uri: text("uri").notNull().default(""),
+  redirectUris: jsonb("redirect_uris").$type<string[]>().notNull(),
+  secretHash: text("secret_hash"),
+  createdAt: createdAt(),
+});
+
+/** One app the user approved. Disconnecting it deletes its tokens. */
+export const connections = pgTable("connections", {
+  id: serial("id").primaryKey(),
+  clientId: text("client_id").notNull().references(() => oauthClients.id, { onDelete: "cascade" }),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex("connections_client_uq").on(t.clientId)]);
+
+/** Every secret, stored as its SHA-256: auth codes, access and refresh tokens (of a connection), and API keys (no connection). */
+export const tokens = pgTable("tokens", {
+  id: serial("id").primaryKey(),
+  hash: text("hash").notNull().unique(),
+  kind: tokenKind("kind").notNull(),
+  connectionId: integer("connection_id").references(() => connections.id, { onDelete: "cascade" }),
+  name: text("name").notNull().default(""),
+  hint: text("hint").notNull().default(""),
+  data: jsonb("data").$type<{ redirectUri?: string; challenge?: string; resource?: string }>(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  createdAt: createdAt(),
+});
