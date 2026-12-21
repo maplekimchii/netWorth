@@ -13,6 +13,10 @@ import { buildTree, parseLevels, type GraphContact } from "@/lib/graph";
 import { runAgent, type AgentEvent, type AgentRequest } from "@/lib/agent";
 import { handleRpc } from "@/lib/mcp";
 import * as addin from "@/app/api/addin/route";
+import * as mcpRoute from "@/app/api/mcp/route";
+import * as tokenRoute from "@/app/api/oauth/token/route";
+import * as oauth from "@/lib/oauth";
+import { createHash } from "node:crypto";
 import { applyEmailFormat, composeUrl, outlookHtml, detectEmailFormat, niceDate, safeUrl, today, validEmailFormat } from "@/lib/format";
 import { AIError, applySlots, dataValues, extractSlots, fillData, parseEdit, parseJson, pickTemplate, threads, unfilled, type Profile } from "@/lib/templating";
 
@@ -1029,5 +1033,110 @@ describe("template order", () => {
     const rows = await db.select().from(schema.emailTemplates).orderBy(...data.TEMPLATE_ORDER);
     expect(rows.map((t) => `${t.position}. ${t.name} [${t.use}]`)).toEqual(
       ["1. Cold [cold]", "2. Shared [shared]", "3. Custom []", "4. Nudge [nudge]", "5. Later nudge [nudge_later]"]);
+  });
+});
+
+describe("oauth for mcp clients", () => {
+  const ORIGIN = "https://nw.test";
+  const H = new Headers({ host: "nw.test", "x-forwarded-proto": "https" });
+  const verifier = "v".repeat(50);
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  const rpc = (token?: string) => mcpRoute.POST(new Request(`${ORIGIN}/api/mcp`, {
+    method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } }),
+  }));
+  const tokenCall = (form: Record<string, string>) => tokenRoute.POST(new Request(`${ORIGIN}/api/oauth/token`, {
+    method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(form).toString(),
+  }));
+  const authorize = async (clientId: string, redirect = "http://127.0.0.1:53111/callback") => {
+    const r = await oauth.checkAuthorize({ response_type: "code", client_id: clientId, redirect_uri: redirect, state: "s1",
+      code_challenge: challenge, code_challenge_method: "S256", resource: `${ORIGIN}/api/mcp` }, ORIGIN);
+    if (!("ok" in r)) throw new Error(JSON.stringify(r));
+    return new URL(await oauth.approve(r.ok, ORIGIN));
+  };
+
+  beforeEach(async () => {
+    await run(sql`truncate tokens, connections, oauth_clients restart identity cascade`);
+    delete process.env.MCP_TOKEN;
+    vi.unstubAllGlobals();
+  });
+
+  it("points an unauthenticated client at the discovery documents", async () => {
+    const r = await rpc();
+    expect(r.status).toBe(401);
+    expect(r.headers.get("www-authenticate")).toContain(`resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/api/mcp"`);
+    expect(oauth.protectedResourceMetadata(oauth.originOf(H))).toMatchObject({ resource: `${ORIGIN}/api/mcp`, authorization_servers: [ORIGIN] });
+    expect(oauth.authorizationServerMetadata(ORIGIN)).toMatchObject({
+      authorization_endpoint: `${ORIGIN}/oauth/authorize`, registration_endpoint: `${ORIGIN}/api/oauth/register`, code_challenge_methods_supported: ["S256"],
+    });
+  });
+
+  it("registers, approves, exchanges the code with PKCE once, then rotates refresh tokens", async () => {
+    await expect(oauth.registerClient({ redirect_uris: ["http://evil.com/cb"] })).rejects.toThrow("Not an allowed redirect URI");
+    const reg = await oauth.registerClient({ client_name: "Claude Code", redirect_uris: ["http://localhost:4000/callback", "http://127.0.0.1:4000/callback"] });
+    expect(reg).toMatchObject({ client_id: expect.stringMatching(/^nwc_/), token_endpoint_auth_method: "none" });
+
+    // a loopback redirect may change port; anything else not registered stays on the page
+    expect(await oauth.checkAuthorize({ client_id: reg.client_id, redirect_uri: "https://evil.com/cb" }, ORIGIN)).toHaveProperty("pageError");
+    expect(await oauth.checkAuthorize({ client_id: reg.client_id, redirect_uri: "http://127.0.0.1:9/callback", response_type: "code" }, ORIGIN))
+      .toMatchObject({ redirect: expect.stringContaining("error=invalid_request") });
+
+    const back = await authorize(reg.client_id);
+    expect(back.origin + back.pathname).toBe("http://127.0.0.1:53111/callback");
+    expect([back.searchParams.get("state"), back.searchParams.get("iss")]).toEqual(["s1", ORIGIN]);
+    const code = back.searchParams.get("code")!;
+    const base = { grant_type: "authorization_code", code, client_id: reg.client_id, redirect_uri: "http://127.0.0.1:53111/callback" };
+
+    expect((await tokenCall({ ...base, code_verifier: "w".repeat(50) })).status).toBe(400); // wrong verifier burns the code
+    const code2 = (await authorize(reg.client_id)).searchParams.get("code")!;
+    const ok = await tokenCall({ ...base, code: code2, code_verifier: verifier });
+    expect(ok.status).toBe(200);
+    const t = await ok.json();
+    expect(t).toMatchObject({ token_type: "Bearer", expires_in: 3600, access_token: expect.stringMatching(/^nwat_/), refresh_token: expect.stringMatching(/^nwrt_/) });
+    expect(await (await tokenCall({ ...base, code: code2, code_verifier: verifier })).json()).toMatchObject({ error: "invalid_grant" });
+
+    expect((await rpc(t.access_token)).status).toBe(200);
+    expect((await rpc("nwat_nope")).status).toBe(401);
+
+    const r2 = await (await tokenCall({ grant_type: "refresh_token", refresh_token: t.refresh_token, client_id: reg.client_id })).json();
+    expect(r2.access_token).toMatch(/^nwat_/);
+    expect(await (await tokenCall({ grant_type: "refresh_token", refresh_token: t.refresh_token, client_id: reg.client_id })).json())
+      .toMatchObject({ error: "invalid_grant" });
+    const other = await oauth.registerClient({ redirect_uris: ["https://x.example/cb"] });
+    expect(await (await tokenCall({ grant_type: "refresh_token", refresh_token: r2.refresh_token, client_id: other.client_id })).json())
+      .toMatchObject({ error: "invalid_grant" });
+
+    const [conn] = await oauth.listConnections();
+    expect(conn).toMatchObject({ name: "Claude Code", live: false }); // the stolen-refresh attempt above consumed it
+    expect(conn.lastUsedAt).not.toBeNull();
+    await oauth.disconnect(conn.id);
+    expect((await rpc(r2.access_token)).status).toBe(401);
+  });
+
+  it("checks a confidential client's secret", async () => {
+    const reg = await oauth.registerClient({ redirect_uris: ["https://app.example/cb"], token_endpoint_auth_method: "client_secret_post" });
+    const code = (await authorize(reg.client_id, "https://app.example/cb")).searchParams.get("code")!;
+    const form = { grant_type: "authorization_code", code, client_id: reg.client_id, code_verifier: verifier };
+    expect((await tokenCall({ ...form, client_secret: "wrong" })).status).toBe(401);
+    expect((await tokenCall({ ...form, client_secret: reg.client_secret! })).status).toBe(200);
+  });
+
+  it("loads a client from its metadata document URL", async () => {
+    const id = "https://claude.example/oauth/client.json";
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ client_id: id, client_name: "Claude", redirect_uris: ["https://claude.example/api/mcp/auth_callback"] })));
+    const back = await authorize(id, "https://claude.example/api/mcp/auth_callback");
+    expect(back.searchParams.get("code")).toMatch(/^nwcode_/);
+    expect((await oauth.listConnections())[0]).toMatchObject({ name: "Claude", clientId: id });
+  });
+
+  it("accepts API keys until they're deleted, and the legacy env token", async () => {
+    const key = await oauth.createKey("Outlook add-in");
+    expect((await rpc(key)).status).toBe(200);
+    const [k] = await oauth.listKeys();
+    expect(k).toMatchObject({ name: "Outlook add-in", hint: key.slice(-4) });
+    await oauth.deleteKey(k.id);
+    expect((await rpc(key)).status).toBe(401);
+    process.env.MCP_TOKEN = "e".repeat(40);
+    expect((await rpc("e".repeat(40))).status).toBe(200);
   });
 });

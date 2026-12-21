@@ -400,3 +400,33 @@ button.nav-link { width: 100%; border: 0; background: none; font: inherit; curso
 kbd { display: inline-block; min-width: 18px; padding: 0 4px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; font: 12px/18px var(--font-inter), system-ui, sans-serif; text-align: center; background: var(--bg); }
 .nav-hint { margin-top: auto; padding: 8px 10px; font-size: 12px; color: var(--muted); }
 @media (max-width: 900px) { .nav-hint { display: none; } }
+
+/* --- Connections (settings) and the OAuth consent screen --- */
+.field-label { font-size: 12px; font-weight: 500; color: var(--fg-2); margin-bottom: 6px; }
+.copy-field { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.copy-field code { flex: 1; min-width: 0; padding: 6px 9px; font-size: 12px; overflow-x: auto; white-space: nowrap; border: 1px solid var(--line); background: var(--sidebar); }
+.connect-steps { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.connect-steps > div { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.connect-steps h3 { margin: 0; font-size: 13px; font-weight: 600; }
+.connect-steps .hint { font-weight: 400; color: var(--faint); font-size: 12px; margin-left: 4px; }
+.connect-steps ol { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; color: var(--fg-2); }
+.connect-steps p { margin: 0; }
+@media (max-width: 720px) { .connect-steps { grid-template-columns: 1fr; } }
+.app-mark { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 7px; background: var(--accent-soft); color: var(--accent-fg); font-weight: 600; font-size: 13px; }
+.new-key { padding: 10px 12px; border: 1px solid var(--green); border-radius: var(--radius-sm); background: var(--green-bg); display: flex; flex-direction: column; gap: 8px; }
+.new-key p { margin: 0; color: var(--green-fg); }
+.new-key code { background: var(--surface); }
+
+.consent { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 24px; background: var(--bg); overflow-y: auto; }
+.consent-card { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 14px; padding: 28px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.consent-card h1 { margin: 0; font-size: 18px; font-weight: 500; line-height: 1.4; }
+.consent-card h1 strong { font-weight: 650; }
+.consent-card p { margin: 0; }
+.consent-logos { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+.consent-logo { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 11px; font-size: 20px; font-weight: 650; }
+.consent-logo.app { background: var(--amber-bg); color: var(--amber-fg); }
+.consent-logo.nw { background: var(--accent); color: var(--on-accent); }
+.consent-list { list-style: none; margin: 0; padding: 12px 0; display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); font-size: 13px; color: var(--fg-2); }
+.consent-list li { display: flex; gap: 10px; align-items: flex-start; }
+.consent-list svg { flex: none; margin-top: 2px; color: var(--green); }
+.consent-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }

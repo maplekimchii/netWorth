@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import {
-  Building2, Database, FileText, Inbox, MessageCircle, Network, Sparkles, Sun, User, UserPlus, Users,
+  Building2, Database, FileText, Inbox, MessageCircle, Network, Plug, Sparkles, Sun, User, UserPlus, Users,
 } from "lucide-react";
 import { Suspense } from "react";
 import { auth } from "@/auth";
@@ -43,6 +43,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
             <NavLink href="/templates"><FileText {...icon} />Email templates</NavLink>
             <NavLink href="/profile"><User {...icon} />Profile</NavLink>
             <NavLink href="/data"><Database {...icon} />Data</NavLink>
+            <NavLink href="/settings"><Plug {...icon} />Connections</NavLink>
             <div className="nav-group">Ask</div>
             <Assistant><MessageCircle {...icon} />Assistant</Assistant>
             <div className="nav-hint">Press <kbd>?</kbd> for shortcuts</div>

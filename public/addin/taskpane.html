@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- netWorth Outlook add-in task pane (manifest.xml). Finds the open email's contact in netWorth and opens a real
-     reply with their unsent draft, so a follow-up stays in the original thread. Talks to /api/addin with the MCP token,
+     reply with their unsent draft, so a follow-up stays in the original thread. Talks to /api/addin with an API key (Connections › API keys),
      which is saved in the mailbox's roaming settings after the first run. -->
 <html lang="en">
 <head>
@@ -37,16 +37,16 @@
 
     async function api(path, init = {}) {
       const res = await fetch(APP + path, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token()}`, "Content-Type": "application/json" } });
-      if (res.status === 401) { await saveToken(""); askToken("That token didn't work. Paste it again."); throw new Error("unauthorized"); }
+      if (res.status === 401) { await saveToken(""); askToken("That key didn't work. Paste it again."); throw new Error("unauthorized"); }
       const body = await res.json();
       if (!res.ok) throw new Error(body.error || res.statusText);
       return body;
     }
 
     function askToken(note = "") {
-      app.innerHTML = `<div><h1>Connect netWorth</h1><p class="muted">Paste your MCP token (MCP_TOKEN in Vercel). It's saved in your mailbox, so you only do this once.</p></div>
+      app.innerHTML = `<div><h1>Connect netWorth</h1><p class="muted">Create an API key in netWorth (Connections › API keys) and paste it here. It's saved in your mailbox, so you only do this once.</p></div>
         ${note ? `<p class="bad">${esc(note)}</p>` : ""}
-        <form id="f"><input id="t" type="password" autocomplete="off" placeholder="Token" required /><button>Save</button></form>`;
+        <form id="f"><input id="t" type="password" autocomplete="off" placeholder="nwk_…" required /><button>Save</button></form>`;
       document.getElementById("f").onsubmit = async (e) => { e.preventDefault(); await saveToken(document.getElementById("t").value.trim()); load(); };
     }
 
